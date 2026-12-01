@@ -2,11 +2,13 @@
 
 ## 0.3.0
 
-- Tool names now start with a verb. `get_next_question`, `record_test_result`,
-  `get_review` and `export_brief` replace `next_question`, `record_test`,
-  `review_record` and `client_brief`. Each description says when to use the
-  tool rather than its neighbour, and the template, severity, outcome and
-  decision parameters are described. The prompts and skills use the new names.
+- **Breaking:** tool names now start with a verb. `get_next_question`,
+  `record_test_result`, `get_review` and `export_brief` replace
+  `next_question`, `record_test`, `review_record` and `client_brief`; update
+  any client or prompt that calls the 0.2.0 names. Each description says when
+  to use the tool rather than its neighbour, and the template, severity,
+  outcome and decision parameters are described. The prompts and skills use
+  the new names.
 - `withdraw_test_result` takes back a result recorded in error, with a reason.
   The check reopens, and the attempt stays in its history marked withdrawn, as
   the brief shows.
