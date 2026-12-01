@@ -142,38 +142,98 @@
         <div class="section-intro">
           <p class="eyebrow">Quick start</p>
           <h2 id="install-title">Run Preflight in your MCP client.</h2>
-          <p>Preflight runs over stdio and supports Python 3.11–3.15.</p>
+          <p>Install <a class="text-link" href="https://docs.astral.sh/uv/getting-started/installation/">uv</a> to get <code>uvx</code>. Preflight runs over stdio and supports Python 3.11–3.15.</p>
           <div class="install-links">
             <a class="text-link" href="https://pypi.org/project/preflight-review-mcp/">PyPI package</a>
-            <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP#quick-start">Client setup guide</a>
+            <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP#quick-start">Client setup and pip</a>
+            <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/blob/main/MIGRATING.md">0.3.0 migration guide</a>
           </div>
         </div>
         <div class="install-steps">
           <div class="command">
             <div class="command-header">
-              <h3>Check the version with uvx</h3>
+              <h3>Check the release</h3>
               <button type="button" data-copy-target="version-command" aria-label="Copy version command" hidden><span>Copy</span></button>
             </div>
-            <pre><code id="version-command">uvx preflight-review-mcp --version</code></pre>
+            <pre><code id="version-command">uvx "preflight-review-mcp==0.2.0" --version</code></pre>
           </div>
-          <div class="command">
-            <div class="command-header">
-              <h3>Install with pip</h3>
-              <button type="button" data-copy-target="pip-command" aria-label="Copy pip command" hidden><span>Copy</span></button>
+          <p class="install-note">The command should print <code>preflight-review-mcp 0.2.0</code>.</p>
+
+          <div class="client-picker" hidden>
+            <label for="mcp-client">Choose your client</label>
+            <select id="mcp-client">
+              <option value="codex" selected>Codex</option>
+              <option value="claude-code">Claude Code</option>
+              <option value="claude-desktop">Claude Desktop</option>
+            </select>
+          </div>
+
+          <div class="client-setup" data-client="codex">
+            <div class="command">
+              <div class="command-header">
+                <h3>Codex configuration</h3>
+                <button type="button" data-copy-target="codex-config" aria-label="Copy Codex configuration" hidden><span>Copy</span></button>
+              </div>
+              <pre><code id="codex-config">[mcp_servers.preflight]
+command = "uvx"
+args = ["preflight-review-mcp==0.2.0"]</code></pre>
             </div>
-            <pre><code id="pip-command">python -m pip install preflight-review-mcp</code></pre>
+            <p>Add this to <code>.codex/config.toml</code> in a trusted project. If the Preflight entry already exists, update it in place.</p>
+            <p>Start a new Codex session in that project. In the Codex CLI, run <code>/mcp</code> and look for <code>preflight</code> and its tools.</p>
           </div>
+
+          <div class="client-setup" data-client="claude-code">
+            <div class="command">
+              <div class="command-header">
+                <h3>Claude Code setup command</h3>
+                <button type="button" data-copy-target="claude-code-command" aria-label="Copy Claude Code setup command" hidden><span>Copy</span></button>
+              </div>
+              <pre><code id="claude-code-command">claude mcp add --transport stdio --scope local preflight -- uvx "preflight-review-mcp==0.2.0"</code></pre>
+            </div>
+            <p>Run this in your project directory. Then run <code>claude mcp list</code> there and confirm that <code>preflight</code> reports <strong>Connected</strong>.</p>
+          </div>
+
+          <div class="client-setup" data-client="claude-desktop">
+            <div class="command">
+              <div class="command-header">
+                <h3>Claude Desktop configuration</h3>
+                <button type="button" data-copy-target="claude-desktop-config" aria-label="Copy Claude Desktop configuration" hidden><span>Copy</span></button>
+              </div>
+              <pre><code id="claude-desktop-config">{
+  "mcpServers": {
+    "preflight": {
+      "command": "uvx",
+      "args": ["preflight-review-mcp==0.2.0"]
+    }
+  }
+}</code></pre>
+            </div>
+            <p>In Claude Desktop, open Settings → Developer → Edit Config. Use this JSON for a new <code>claude_desktop_config.json</code>. In an existing file, merge the <code>preflight</code> entry into <code>mcpServers</code> or add the object if it’s missing.</p>
+            <p>Quit and reopen Claude Desktop. Open Connectors → Manage connectors and check that <code>preflight</code> lists tools such as <code>start_review</code>.</p>
+          </div>
+
+          <p class="install-note">If your client can’t find <code>uvx</code>, use the full path to the executable. In JSON, escape Windows backslashes by doubling them.</p>
+
+          <div class="command first-review">
+            <div class="command-header">
+              <h3>First review prompt</h3>
+              <button type="button" data-copy-target="first-review-prompt" aria-label="Copy first review prompt" hidden><span>Copy</span></button>
+            </div>
+            <pre><code id="first-review-prompt">Use the Preflight MCP tools to start a review called “Synthetic refund replies” with the customer_support template. A mock refund ticket triggers a reply draft based on fictional refund policy and order history. A support lead approves each draft before an agent sends it. If the workflow fails, the lead disables drafting and discards queued drafts.
+
+Ask me the first open check. Label the demo evidence as synthetic and wait for me to supply it before recording results. Leave sign-off to the reviewer.</code></pre>
+          </div>
+          <p class="install-note">Paste this into your connected client to try a review with fictional data.</p>
           <p class="copy-status" id="copy-status" role="status"></p>
-          <p class="install-note">Configure your client to run <code>uvx preflight-review-mcp</code> or the installed <code>preflight-review-mcp</code> command.</p>
         </div>
         <div class="setup-details">
           <div>
             <h3>Skills and prompts</h3>
-            <p>Use the bundled <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/tree/main/skills">Agent Skills</a> or start a review from an <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP#start-from-an-mcp-prompt">MCP prompt</a> in a client that exposes prompts in local mode.</p>
+            <p>Use the <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/tree/v0.2.0/skills">0.2.0 Agent Skills</a> or start a review from an <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.2.0/README.md#start-from-an-mcp-prompt">MCP prompt</a> in a client that exposes prompts in local mode.</p>
           </div>
           <div>
             <h3>Local or stateless storage</h3>
-            <p>Local mode saves reviews to SQLite. In <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP#storage-modes">stateless mode</a>, the client carries signed review records between calls.</p>
+            <p>Local mode saves reviews to SQLite. In <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.2.0/README.md#storage-modes">stateless mode</a>, the client carries signed review records between calls.</p>
           </div>
         </div>
       </div>
@@ -183,9 +243,9 @@
       <div class="wrap pilot-inner">
         <div>
           <h2 id="pilot-title">Bring a workflow to an agency pilot.</h2>
-          <p>Try the review process on one client automation and see what the handoff brief needs.</p>
+          <p>Try the review process on one client automation and see what the handoff brief needs. Keep your public enquiry high level and leave out client names, records, and secrets.</p>
         </div>
-        <a class="button button-secondary" href="https://github.com/mqfarooqi1/Preflight-MCP/issues">Discuss a pilot on GitHub</a>
+        <a class="button button-secondary" href="https://github.com/mqfarooqi1/Preflight-MCP/issues/new?template=pilot.yml">Enquire about a pilot on GitHub</a>
       </div>
     </section>
   </main>
@@ -194,7 +254,7 @@
     <div class="wrap footer-inner">
       <span>Preflight MCP</span>
       <nav aria-label="Project links">
-        <a href="https://github.com/mqfarooqi1/Preflight-MCP/blob/main/CHANGELOG.md">v0.2.0</a>
+        <a href="https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.2.0/CHANGELOG.md#020">v0.2.0</a>
         <a href="https://github.com/mqfarooqi1/Preflight-MCP/blob/main/LICENSE">MIT license</a>
         <a href="https://github.com/mqfarooqi1/Preflight-MCP">GitHub</a>
       </nav>

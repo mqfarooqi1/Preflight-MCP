@@ -1,4 +1,5 @@
 include CHANGELOG.md
+include MIGRATING.md
 include server.json
 include examples/demo.py
 include examples/sample-client-brief.md

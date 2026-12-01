@@ -44,7 +44,7 @@ dev = ["pytest>=8.0", "pytest-asyncio>=0.24", "ruff>=0.6", "build>=1.2", "twine>
 preflight-review-mcp = "preflight_mcp.server:cli"
 
 [project.urls]
-Homepage = "https://github.com/mqfarooqi1/Preflight-MCP"
+Homepage = "https://mqfarooqi1.github.io/Preflight-MCP/"
 Repository = "https://github.com/mqfarooqi1/Preflight-MCP"
 Issues = "https://github.com/mqfarooqi1/Preflight-MCP/issues"
 Changelog = "https://github.com/mqfarooqi1/Preflight-MCP/blob/main/CHANGELOG.md"

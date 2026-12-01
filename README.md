@@ -1,10 +1,10 @@
 <!-- mcp-name: io.github.mqfarooqi1/preflight-review -->
 
-<a href="https://mqfarooqi1.github.io/Preflight-MCP/"><img src="docs/preflight-mark.png" width="72" height="72" alt="Preflight Review website"></a>
+<a href="https://mqfarooqi1.github.io/Preflight-MCP/"><img src="https://raw.githubusercontent.com/mqfarooqi1/Preflight-MCP/main/docs/preflight-mark.png" width="72" height="72" alt="Preflight Review website"></a>
 
 # Preflight Review
 
-[Project website](https://mqfarooqi1.github.io/Preflight-MCP/) · [Sample client brief](examples/sample-client-brief.md) · [Releases](https://github.com/mqfarooqi1/Preflight-MCP/releases)
+[Project website](https://mqfarooqi1.github.io/Preflight-MCP/) · [Sample client brief](https://github.com/mqfarooqi1/Preflight-MCP/blob/main/examples/sample-client-brief.md) · [Releases](https://github.com/mqfarooqi1/Preflight-MCP/releases)
 
 [![CI](https://github.com/mqfarooqi1/Preflight-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/mqfarooqi1/Preflight-MCP/actions/workflows/ci.yml)
 ![Python 3.11 to 3.15](https://img.shields.io/badge/python-3.11%E2%80%933.15-blue.svg)
@@ -12,6 +12,14 @@
 ![MIT licence](https://img.shields.io/badge/License-MIT-blue.svg)
 
 **Launch-readiness reviews for AI agents and automations, as an MCP server.**
+
+The quick start and skill links use the published `0.2.0` release.
+[How a review runs](#how-a-review-runs) and the [tool reference](#tools)
+describe draft `0.3.0` on `main`. See the
+[0.2.0 documentation](https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.2.0/README.md)
+for the published tool names or the
+[migration guide](https://github.com/mqfarooqi1/Preflight-MCP/blob/main/MIGRATING.md)
+to prepare a client for the new names.
 
 Before a workflow that drafts customer replies, searches internal documents or
 moves data goes live, ask who approves its riskiest action, who can stop it,
@@ -40,13 +48,13 @@ Preflight supports Python 3.11 to 3.15. Check the package version
 with [uv](https://docs.astral.sh/uv/).
 
 ```sh
-uvx preflight-review-mcp --version
+uvx preflight-review-mcp==0.2.0 --version
 ```
 
 Add it to Claude Code with this command.
 
 ```sh
-claude mcp add preflight -- uvx preflight-review-mcp
+claude mcp add preflight -- uvx preflight-review-mcp==0.2.0
 ```
 
 For Claude Desktop, add the server to `claude_desktop_config.json`.
@@ -54,14 +62,15 @@ For Claude Desktop, add the server to `claude_desktop_config.json`.
 ```json
 {
   "mcpServers": {
-    "preflight": { "command": "uvx", "args": ["preflight-review-mcp"] }
+    "preflight": { "command": "uvx", "args": ["preflight-review-mcp==0.2.0"] }
   }
 }
 ```
 
-To use pip, run `python -m pip install preflight-review-mcp`, then configure
-your stdio-capable client to run `preflight-review-mcp`. To install directly from
-GitHub, use `python -m pip install git+https://github.com/mqfarooqi1/Preflight-MCP`.
+To use pip, run `python -m pip install preflight-review-mcp==0.2.0`, then configure
+your stdio-capable client to run `preflight-review-mcp`. To install the same
+release from GitHub, run
+`python -m pip install git+https://github.com/mqfarooqi1/Preflight-MCP.git@v0.2.0`.
 If the client cannot find the command, use the full path of the executable or
 of the Python you installed it into with the arguments `-m preflight_mcp`.
 
@@ -74,8 +83,8 @@ Try this request in your MCP client.
 
 ## Try the demo
 
-From the repository root, install Preflight and run the synthetic refund review
-through a real stdio MCP session in both storage modes.
+From the repository root, install Preflight from your checkout and run the
+synthetic refund review through a stdio MCP session in both storage modes.
 
 ```sh
 python -m pip install .
@@ -84,8 +93,8 @@ python examples/demo.py
 
 The demo records an approval failure, updates the control, records a passing
 retest, and links a follow-up review. It uses a temporary database for local
-mode. [Read the sample client brief](examples/sample-client-brief.md) or
-[see what changed in 0.2.0](CHANGELOG.md).
+mode. [Read the sample client brief](https://github.com/mqfarooqi1/Preflight-MCP/blob/main/examples/sample-client-brief.md)
+or [see what changed in 0.2.0](https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.2.0/CHANGELOG.md#020).
 
 ## Use Preflight in Codex
 
@@ -108,20 +117,22 @@ TOML accepts forward slashes in Windows paths or backslashes in single quotes.
 
 ## Start from a skill
 
-Copy the six folders in [`skills/`](skills/) into `.agents/skills/` in the
-project you want to review. Keep each folder with its `SKILL.md`. Open the
-project in Codex and invoke `$preflight` to start, resume, or compare a review.
+For the `0.2.0` server, copy the six folders in
+[`skills/` at v0.2.0](https://github.com/mqfarooqi1/Preflight-MCP/tree/v0.2.0/skills)
+into `.agents/skills/` in the project you want to review. Keep each folder with
+its `SKILL.md`. Open the project in Codex and invoke `$preflight` to start,
+resume, or compare a review.
 In another Agent Skills client, import the folders according to its skill setup.
 [Codex skills guide](https://developers.openai.com/codex/skills)
 
 | Skill | Use it to |
 | --- | --- |
-| [`preflight`](skills/preflight/SKILL.md) | Choose where to begin or pick up an existing review. |
-| [`preflight-scope`](skills/preflight-scope/SKILL.md) | Define the workflow and pick a template. |
-| [`preflight-challenge`](skills/preflight-challenge/SKILL.md) | Identify risks and define checks. |
-| [`preflight-verify`](skills/preflight-verify/SKILL.md) | Record observed outcomes and follow up on failed or inconclusive checks. |
-| [`preflight-handoff`](skills/preflight-handoff/SKILL.md) | Export a brief and capture an explicit human decision. |
-| [`preflight-compare`](skills/preflight-compare/SKILL.md) | Review what changed and identify the evidence the revision needs. |
+| [`preflight`](https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.2.0/skills/preflight/SKILL.md) | Choose where to begin or pick up an existing review. |
+| [`preflight-scope`](https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.2.0/skills/preflight-scope/SKILL.md) | Define the workflow and pick a template. |
+| [`preflight-challenge`](https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.2.0/skills/preflight-challenge/SKILL.md) | Identify risks and define checks. |
+| [`preflight-verify`](https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.2.0/skills/preflight-verify/SKILL.md) | Record observed outcomes and follow up on failed or inconclusive checks. |
+| [`preflight-handoff`](https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.2.0/skills/preflight-handoff/SKILL.md) | Export a brief and capture an explicit human decision. |
+| [`preflight-compare`](https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.2.0/skills/preflight-compare/SKILL.md) | Review what changed and identify the evidence the revision needs. |
 
 The skills also guide an unsaved draft in the conversation when the MCP server
 is unavailable.

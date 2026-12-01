@@ -34,7 +34,7 @@ h1, h2, h3 { line-height: 1.14; }
 
 a { color: inherit; }
 
-a:focus-visible, button:focus-visible {
+a:focus-visible, button:focus-visible, select:focus-visible {
   outline: 3px solid currentColor;
   outline-offset: 4px;
 }
@@ -463,11 +463,40 @@ img { display: block; max-width: 100%; }
   color: var(--light);
 }
 
-.install .section-intro > p:not(.eyebrow), .setup-details p, .install-note { color: var(--light-muted); }
+.install .section-intro > p:not(.eyebrow), .setup-details p, .install-note, .client-setup > p { color: var(--light-muted); }
 
 .install .text-link { color: var(--teal); }
 
 .install-steps { min-width: 0; }
+
+.client-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem .85rem;
+  margin-block: 1.4rem .85rem;
+}
+
+.client-picker label { font-weight: 700; }
+
+.client-picker select {
+  min-height: 2.55rem;
+  max-width: 100%;
+  padding: .35rem .7rem;
+  border: 1px solid #60778a;
+  border-radius: .35rem;
+  background: var(--navy-subtle);
+  color: var(--light);
+  color-scheme: dark;
+  font: inherit;
+}
+
+.client-picker[hidden] + .client-setup, .client-setup + .client-setup,
+.client-setup + .install-note, .first-review { margin-top: 1.4rem; }
+
+.client-setup[hidden] + .client-setup { margin-top: 0; }
+
+.client-setup > p + p { margin-top: .55rem; }
 
 .command {
   overflow: hidden;
@@ -518,7 +547,7 @@ img { display: block; max-width: 100%; }
 
 code { font-family: var(--mono); }
 
-.install-note code {
+.install .section-intro code, .install-note code, .client-setup > p code {
   color: #c2efe7;
   font-size: .93em;
   overflow-wrap: anywhere;
@@ -529,7 +558,7 @@ code { font-family: var(--mono); }
   font-size: .93rem;
 }
 
-.copy-status:not(:empty) { margin-bottom: .45rem; }
+.copy-status:not(:empty) { margin-top: .45rem; }
 
 .setup-details {
   display: grid;
@@ -561,6 +590,7 @@ code { font-family: var(--mono); }
 .pilot h2 { font-size: clamp(1.7rem, 3vw, 2.5rem); }
 
 .pilot p {
+  max-width: 65ch;
   margin-top: .6rem;
   color: var(--light-muted);
 }
