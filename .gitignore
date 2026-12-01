@@ -6,3 +6,5 @@ dist/
 .venv/
 *.sqlite3
 *.sqlite3-*
+.pytest_cache/
+.ruff_cache/

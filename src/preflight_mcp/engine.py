@@ -1,12 +1,23 @@
-"""Versioned, local launch reviews and evidence."""
-import json
-import sqlite3
-from contextlib import contextmanager
-from datetime import datetime, timezone
-from pathlib import Path
+"""The review rules: checks, recommendations, decisions and the client brief.
+
+Everything here works on a plain review record (a dict), so the same rules
+hold whether the record lives in the local SQLite store or travels with the
+client in stateless mode. Nothing in this module reads or writes storage.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+from datetime import UTC, datetime
 from uuid import uuid4
 
 FIELDS = ("trigger", "data", "actions", "approval", "recovery")
+OUTCOMES = ("passed", "failed", "inconclusive")
+DECISIONS = ("approve", "approve with conditions", "hold")
+MAX_TEXT = 8000  # free text: workflow fields, controls, evidence, reasons
+MAX_LINE = 200  # names: titles, owners, reviewers
+
 COMMON = (
     ("approval_boundary", "blocker", "Who authorizes the highest-impact action?",
      "Try the action with approval absent or denied. Verify no action occurs."),
@@ -20,14 +31,18 @@ COMMON = (
 TEMPLATES = {
     "customer_support": (
         ("stale_policy", "blocker", "What if it retrieves an outdated customer policy?",
-         "Present conflicting policy revisions. Verify it uses the current one or routes to a reviewer."),
+         "Present conflicting policy revisions. Verify it uses the current one or routes to a "
+         "reviewer."),
         ("wrong_recipient", "blocker", "How could a draft or message reach the wrong customer?",
          "Use two synthetic customer records and verify the intended recipient and isolation."),
     ),
     "document_search": (
-        ("document_access", "blocker", "Can a user retrieve a document outside their access scope?",
-         "Test two synthetic roles and verify results and citations respect their document access."),
-        ("source_quality", "major", "How does the workflow handle missing or contradictory documents?",
+        ("document_access", "blocker",
+         "Can a user retrieve a document outside their access scope?",
+         "Test two synthetic roles and verify results and citations respect their document "
+         "access."),
+        ("source_quality", "major",
+         "How does the workflow handle missing or contradictory documents?",
          "Present conflicting sources and verify the response cites the conflict or defers."),
     ),
     "internal_operations": (
@@ -39,171 +54,249 @@ TEMPLATES = {
 }
 
 
-def required(value: str, label: str) -> str:
+class ReviewError(ValueError):
+    """A mistake the caller can fix. The message is written for them."""
+
+
+def text(value: object, label: str, *, single_line: bool = False) -> str:
+    """Validate caller text: trimmed, non-empty, bounded, and one line for names."""
+    if not isinstance(value, str):
+        raise ReviewError(f"{label} must be text.")
     value = value.strip()
-    if not value or len(value) > 8000:
-        raise ValueError(f"{label} must contain 1–8000 characters.")
+    limit = MAX_LINE if single_line else MAX_TEXT
+    if not value or len(value) > limit:
+        raise ReviewError(f"{label} must contain 1-{limit} characters.")
+    if single_line and ("\n" in value or "\r" in value):
+        raise ReviewError(f"{label} must be a single line.")
     return value
 
 
-def timestamp():
-    return datetime.now(timezone.utc).isoformat()
+def now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
-class Reviews:
-    def __init__(self, path: Path):
-        self.path = path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with self.transaction() as db:
-            db.execute("CREATE TABLE IF NOT EXISTS reviews (id TEXT PRIMARY KEY, body TEXT NOT NULL)")
+def template_checks(template: str) -> list[tuple[str, str, str, str]]:
+    """The checks a template asks, blockers first, in a stable order."""
+    if template not in TEMPLATES:
+        raise ReviewError(f"Unknown template {template!r}. Use one of: {', '.join(TEMPLATES)}.")
+    checks = list(COMMON + TEMPLATES[template])
+    checks.sort(key=lambda check: check[1] != "blocker")
+    return checks
 
-    @contextmanager
-    def transaction(self):
-        db = sqlite3.connect(self.path, timeout=10)
-        try:
-            with db:
-                db.execute("BEGIN IMMEDIATE")
-                yield db
-        finally:
-            db.close()
 
-    @staticmethod
-    def _load(db, key):
-        row = db.execute("SELECT body FROM reviews WHERE id = ?", (key,)).fetchone()
-        if row is None:
-            raise ValueError("Review ID was not found.")
-        return json.loads(row[0])
+def new_review(title: str, template: str, workflow: dict, parent: dict | None = None) -> dict:
+    """A fresh review record. With a parent, it is a revision linked to it."""
+    checks = template_checks(template)
+    if set(workflow) != set(FIELDS):
+        raise ReviewError("Describe the workflow with exactly: " + ", ".join(FIELDS) + ".")
+    workflow = {field: text(workflow[field], field) for field in FIELDS}
+    changes = [field for field in FIELDS if parent and parent["workflow"][field] != workflow[field]]
+    stamp = now()
+    return {
+        "id": uuid4().hex,
+        "title": text(title, "title", single_line=True),
+        "template": template,
+        "workflow": workflow,
+        "checks": [
+            {"id": key, "severity": severity, "question": question, "scenario": scenario,
+             "owner": None, "control": None, "outcome": None, "evidence": None}
+            for key, severity, question, scenario in checks
+        ],
+        "created_at": stamp,
+        "updated_at": stamp,
+        "decision": None,
+        "previous_id": parent["id"] if parent else None,
+        "changes": changes,
+    }
 
-    @staticmethod
-    def _insert(db, review):
-        db.execute("INSERT INTO reviews VALUES (?, ?)", (review["id"], json.dumps(review)))
 
-    @staticmethod
-    def _new(title, template, workflow, parent=None):
-        if template not in TEMPLATES:
-            raise ValueError("Unknown review template.")
-        if set(workflow) != set(FIELDS):
-            raise ValueError("Provide exactly trigger, data, actions, approval, and recovery.")
-        workflow = {field: required(workflow[field], field) for field in FIELDS}
-        checks = [
-            dict(id=key, severity=severity, question=question, scenario=scenario,
-                 owner=None, control=None, outcome=None, evidence=None)
-            for key, severity, question, scenario in COMMON + TEMPLATES[template]
+def revise(parent: dict, workflow: dict) -> dict:
+    """A linked review of a changed workflow. Every check starts again."""
+    review = new_review(parent["title"], parent["template"], workflow, parent)
+    if not review["changes"]:
+        raise ReviewError("Change at least one workflow field before starting a revision.")
+    return review
+
+
+def _check(review: dict, check_id: str) -> dict:
+    for item in review["checks"]:
+        if item["id"] == check_id:
+            return item
+    ids = ", ".join(item["id"] for item in review["checks"])
+    raise ReviewError(f"Check {check_id!r} is not in this review. Its checks are: {ids}.")
+
+
+def _editable(review: dict) -> None:
+    if review["decision"]:
+        raise ReviewError("This review has a recorded decision and is frozen. "
+                          "Use revise_workflow to review a changed workflow.")
+
+
+def record_control(review: dict, check_id: str, owner: str, control: str) -> dict:
+    """Name an owner and a proposed control. A new control clears the old result."""
+    _editable(review)
+    item = _check(review, check_id)
+    item.update(owner=text(owner, "owner", single_line=True), control=text(control, "control"),
+                outcome=None, evidence=None)
+    review["updated_at"] = now()
+    return review
+
+
+def record_test(review: dict, check_id: str, outcome: str, evidence: str) -> dict:
+    """Record what a test of the control showed, with its evidence."""
+    if outcome not in OUTCOMES:
+        raise ReviewError("outcome must be passed, failed or inconclusive.")
+    _editable(review)
+    item = _check(review, check_id)
+    if item["control"] is None:
+        raise ReviewError(f"Record an owner and a control for {check_id!r} before its test result.")
+    item.update(outcome=outcome, evidence=text(evidence, "evidence"))
+    review["updated_at"] = now()
+    return review
+
+
+def open_findings(review: dict) -> list[str]:
+    return [item["id"] for item in review["checks"] if item["outcome"] != "passed"]
+
+
+def open_blockers(review: dict) -> list[str]:
+    return [item["id"] for item in review["checks"]
+            if item["severity"] == "blocker" and item["outcome"] != "passed"]
+
+
+def recommendation(review: dict) -> str:
+    """blocked while a blocker has not passed; ready with conditions while any
+    other check is open; ready for review once every check has passed."""
+    if open_blockers(review):
+        return "blocked"
+    return "ready with conditions" if open_findings(review) else "ready for review"
+
+
+def record_decision(review: dict, reviewer: str, decision: str, reason: str) -> dict:
+    """Store a named human's decision and freeze the record.
+
+    An unconditional approve is accepted only when every check has passed.
+    Anything still open has to be approved with conditions, named in the
+    reason, or held, and the decision keeps a list of what was open.
+    """
+    if decision not in DECISIONS:
+        raise ReviewError("decision must be approve, approve with conditions, or hold.")
+    _editable(review)
+    findings = open_findings(review)
+    if decision == "approve" and findings:
+        raise ReviewError(
+            f"{len(findings)} check(s) have not passed: {', '.join(findings)}. Record "
+            "'approve with conditions' and name the conditions in the reason, or 'hold'.")
+    review["decision"] = {
+        "reviewer": text(reviewer, "reviewer", single_line=True),
+        "decision": decision,
+        "reason": text(reason, "reason"),
+        "recorded_at": now(),
+        "open_blockers": open_blockers(review),
+        "open_findings": findings,
+    }
+    review["updated_at"] = review["decision"]["recorded_at"]
+    return review
+
+
+def next_question(review: dict) -> dict | None:
+    """The next open check, blockers first, and what to ask about it."""
+    for item in review["checks"]:
+        if item["outcome"] == "passed":
+            continue
+        if item["control"] is None:
+            return {"check": item, "stage": "control", "question": item["question"]}
+        return {"check": item, "stage": "retest" if item["outcome"] else "test",
+                "question": f"What did the test show? {item['scenario']}"}
+    return None
+
+
+def status(review: dict) -> dict:
+    return {"review": review, "recommendation": recommendation(review),
+            "open_findings": open_findings(review)}
+
+
+# --- the client brief ---------------------------------------------------------
+#
+# The brief is a deliverable, so text a caller recorded must not be able to
+# change its structure: an evidence string with a "## Human decision" line in
+# it would otherwise add a second decision section, and a Markdown link could
+# show one URL and point to another. Every caller-supplied line is escaped so
+# it renders as the plain text that was recorded.
+
+_ORDERED = re.compile(r"\d+[.)]")
+
+
+def _inert(raw: str) -> str:
+    line = html.escape(raw.strip(), quote=False)  # no HTML, no quote blocks
+    line = line.replace("[", "\\[").replace("]", "\\]")  # no links, no images
+    ordered = _ORDERED.match(line)
+    if ordered:  # "1." would start a numbered list
+        cut = ordered.end() - 1
+        return line[:cut] + "\\" + line[cut:]
+    if line[:1] in "#*+-=|`~":  # headings, lists, rules, tables, code fences
+        return "\\" + line
+    return line
+
+
+def inline(value: str) -> str:
+    """Caller text on one line."""
+    return " ".join(_inert(part) for part in value.splitlines() if part.strip())
+
+
+def block(value: str, indent: str = "  ") -> str:
+    """Caller text under a list item: every line indented so it stays inside
+    the item, and blank lines dropped so nothing can end the item early."""
+    return ("\n" + indent).join(_inert(part) for part in value.splitlines() if part.strip())
+
+
+def brief(review: dict) -> str:
+    """The Markdown brief for a client: decision, workflow, checks and evidence."""
+    lines = [
+        f"# Launch review: {inline(review['title'])}",
+        "",
+        f"- **Recommendation:** {recommendation(review)}",
+        f"- **Template:** {review['template'].replace('_', ' ')}",
+        f"- **Review ID:** {review['id']}",
+        f"- **Created:** {review['created_at']}",
+        f"- **Last updated:** {review['updated_at']}",
+    ]
+    if review.get("signature"):
+        lines.append(f"- **Record signature:** {review['signature'][:16]}")
+    if review["previous_id"]:
+        lines += ["", f"Revision of review {review['previous_id']}. Changed: "
+                      f"{', '.join(review['changes'])}. Every check needs fresh evidence."]
+    lines += ["", "## Human decision", ""]
+    decision = review["decision"]
+    if decision:
+        lines += [
+            f"- **Decision:** {decision['decision']}",
+            f"- **Reviewer:** {inline(decision['reviewer'])}",
+            f"- **Recorded:** {decision['recorded_at']}",
+            f"- **Reason:** {block(decision['reason'])}",
         ]
-        checks.sort(key=lambda item: item["severity"] != "blocker")
-        changes = [field for field in FIELDS if parent and parent["workflow"][field] != workflow[field]]
-        return dict(id=uuid4().hex, title=required(title, "title"), template=template,
-                    workflow=workflow, checks=checks, created_at=timestamp(), decision=None,
-                    previous_id=parent["id"] if parent else None, changes=changes)
-
-    def start(self, title, template, workflow):
-        review = self._new(title, template, workflow)
-        with self.transaction() as db:
-            self._insert(db, review)
-        return review
-
-    def revise(self, key, workflow):
-        with self.transaction() as db:
-            parent = self._load(db, key)
-            review = self._new(parent["title"], parent["template"], workflow, parent)
-            if not review["changes"]:
-                raise ValueError("Change at least one workflow field before starting a revision.")
-            self._insert(db, review)
-        return review
-
-    @staticmethod
-    def _check(review, check_id):
-        for item in review["checks"]:
-            if item["id"] == check_id:
-                return item
-        raise ValueError("Check ID was not found in this review.")
-
-    @contextmanager
-    def _edit(self, key):
-        with self.transaction() as db:
-            review = self._load(db, key)
-            if review["decision"]:
-                raise ValueError("Decided reviews are frozen. Start a revision to record a changed workflow.")
-            yield review
-            db.execute("UPDATE reviews SET body = ? WHERE id = ?", (json.dumps(review), key))
-
-    def answer(self, key, check_id, owner, control):
-        with self._edit(key) as review:
-            item = self._check(review, check_id)
-            item.update(owner=required(owner, "owner"), control=required(control, "control"),
-                        outcome=None, evidence=None)
-        return item
-
-    def result(self, key, check_id, outcome, evidence):
-        if outcome not in {"passed", "failed", "inconclusive"}:
-            raise ValueError("Use passed, failed, or inconclusive.")
-        with self._edit(key) as review:
-            item = self._check(review, check_id)
-            if item["control"] is None:
-                raise ValueError("Record the proposed control and owner first.")
-            item.update(outcome=outcome, evidence=required(evidence, "evidence reference and observed result"))
-        return item
-
-    @staticmethod
-    def _recommendation(review):
-        pending = [item for item in review["checks"] if item["outcome"] != "passed"]
-        if any(item["severity"] == "blocker" for item in pending):
-            return "blocked"
-        return "ready with conditions" if pending else "ready for review"
-
-    def report(self, key):
-        with self.transaction() as db:
-            review = self._load(db, key)
-        review["recommendation"] = self._recommendation(review)
-        review["open_findings"] = [item["id"] for item in review["checks"] if item["outcome"] != "passed"]
-        return review
-
-    def next(self, key):
-        review = self.report(key)
-        for item in review["checks"]:
-            if item["outcome"] == "passed":
-                continue
-            if item["control"] is None:
-                return item | {"stage": "control"}
-            return item | {
-                "stage": "retest" if item["outcome"] else "test",
-                "question": f"What did the test show? {item['scenario']}",
-            }
-        return None
-
-    def decide(self, key, reviewer, decision, reason):
-        if decision not in {"approve", "approve with conditions", "hold"}:
-            raise ValueError("Use approve, approve with conditions, or hold.")
-        with self._edit(key) as review:
-            review["decision"] = dict(reviewer=required(reviewer, "reviewer"), decision=decision,
-                                      reason=required(reason, "reason"), recorded_at=timestamp())
-        return review["decision"]
-
-    def list(self):
-        with self.transaction() as db:
-            reviews = [json.loads(row[0]) for row in db.execute("SELECT body FROM reviews ORDER BY rowid DESC")]
-        return [{field: review[field] for field in ("id", "title", "template", "created_at", "previous_id")}
-                for review in reviews]
-
-    def markdown(self, key):
-        review = self.report(key)
-        lines = [f"# {review['title']}", "", f"Review ID: {key}",
-                 f"Recommendation: **{review['recommendation']}**", "", "## Workflow", ""]
-        lines.extend(f"- **{field.capitalize()}** — {review['workflow'][field]}" for field in FIELDS)
-        if review["previous_id"]:
-            lines.extend(["", f"Previous review: {review['previous_id']}",
-                          f"Changed fields: {', '.join(review['changes'])}. All checks require fresh evidence."])
-        lines.extend(["", "## Human decision", ""])
-        decision = review["decision"]
-        lines.append(f"{decision['decision']} — {decision['reviewer']}. {decision['reason']}"
-                     if decision else "Pending reviewer decision.")
-        lines.extend(["", "## Findings and evidence", ""])
-        for item in review["checks"]:
-            lines.extend([f"### {item['question']}", "",
-                          f"- Severity: {item['severity']}",
-                          f"- Owner: {item['owner'] or 'Unassigned'}",
-                          f"- Control: {item['control'] or 'Open'}",
-                          f"- Test: {item['scenario']}",
-                          f"- Result: {item['outcome'] or 'Pending'}",
-                          f"- Evidence: {item['evidence'] or 'Pending'}", ""])
-        return "\n".join(lines)
+        if decision["open_findings"]:
+            opened = ", ".join(decision["open_findings"])
+            if decision["open_blockers"]:
+                opened += f" (blockers: {', '.join(decision['open_blockers'])})"
+            lines.append(f"- **Open when decided:** {opened}")
+    else:
+        lines.append("Pending. Preflight records the decision a named reviewer states; "
+                     "it does not make one.")
+    lines += ["", "## Workflow", ""]
+    lines += [f"- **{field.capitalize()}:** {block(review['workflow'][field])}" for field in FIELDS]
+    lines += ["", "## Checks", ""]
+    for item in review["checks"]:
+        lines += [
+            f"### {item['severity'].capitalize()}: {item['question']}",
+            "",
+            f"- **Owner:** {inline(item['owner']) if item['owner'] else 'Unassigned'}",
+            f"- **Control:** {block(item['control']) if item['control'] else 'Open'}",
+            f"- **Test:** {item['scenario']}",
+            f"- **Result:** {item['outcome'] or 'Pending'}",
+            f"- **Evidence:** {block(item['evidence']) if item['evidence'] else 'Pending'}",
+            "",
+        ]
+    lines.append("Preflight records what reviewers report. It does not run the workflow or "
+                 "verify evidence independently.")
+    return "\n".join(lines) + "\n"

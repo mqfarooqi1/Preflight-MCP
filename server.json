@@ -1,0 +1,40 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.mqfarooqi1/preflight-review",
+  "title": "Preflight Review",
+  "description": "Launch-readiness reviews for AI workflows: blocker-first checks, evidence, sign-off, client brief",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/mqfarooqi1/Preflight-MCP",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "preflight-review-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "PREFLIGHT_MODE",
+          "description": "local (default) keeps reviews in SQLite; stateless stores nothing and returns signed records.",
+          "isRequired": false
+        },
+        {
+          "name": "PREFLIGHT_DB",
+          "description": "Local mode: absolute path of the SQLite file. Default ~/.preflight-review/reviews.sqlite3.",
+          "isRequired": false
+        },
+        {
+          "name": "PREFLIGHT_SIGNING_KEY",
+          "description": "Stateless mode: a secret of at least 32 characters that signs review records.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
