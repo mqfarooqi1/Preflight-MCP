@@ -283,9 +283,11 @@ def database_path(env: Mapping[str, str]) -> Path:
     return path
 
 
-def build_server(env: Mapping[str, str] | None = None) -> MCPServer:
+def build_server(env: Mapping[str, str] | None = None, mode: str | None = None) -> MCPServer:
+    """mode, when given, overrides PREFLIGHT_MODE: a host can fix it in the start
+    command instead of leaving it to whoever sets the environment."""
     env = os.environ if env is None else env
-    mode = env.get("PREFLIGHT_MODE", "local").strip().lower() or "local"
+    mode = (mode or env.get("PREFLIGHT_MODE", "local")).strip().lower() or "local"
     if mode not in ("local", "stateless"):
         raise ConfigError(f"PREFLIGHT_MODE must be local or stateless, not {mode!r}.")
     instructions = COMMON_INSTRUCTIONS + (STATELESS_INSTRUCTIONS if mode == "stateless" else "")
@@ -310,9 +312,11 @@ def main(argv: list[str] | None = None) -> int:
                     "PREFLIGHT_SIGNING_KEY.")
     parser.add_argument("--version", action="version",
                         version=f"preflight-review-mcp {__version__}")
-    parser.parse_args(argv)
+    parser.add_argument("--mode", choices=("local", "stateless"),
+                        help="storage mode; overrides PREFLIGHT_MODE")
+    args = parser.parse_args(argv)
     try:
-        server = build_server()
+        server = build_server(mode=args.mode)
     except ConfigError as exc:
         print(f"preflight-review-mcp: {exc}", file=sys.stderr)
         return 2

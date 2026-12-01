@@ -17,6 +17,7 @@ The first release.
 - The Markdown client brief renders recorded text as plain text, so it cannot
   add sections, links, images or HTML to the brief.
 - Two storage modes: local SQLite, or stateless signed records for hosting
-  where copies keep no disk.
+  where copies keep no disk. `--mode stateless` fixes the mode in the start
+  command, so a host does not leave it to whoever sets the environment.
 - Typed structured output for every tool, read-only annotations, and error
   messages a client can act on. Built on MCP Python SDK 2.3.

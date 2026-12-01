@@ -125,8 +125,9 @@ back as plain explanations: an unknown check lists the real ones, and an early
 `~/.preflight-review/reviews.sqlite3`. Set `PREFLIGHT_DB` to an absolute path to
 keep a separate file per client. Tools refer to reviews by `review_id`.
 
-**Stateless, for hosting.** Set `PREFLIGHT_MODE=stateless` and
-`PREFLIGHT_SIGNING_KEY` to a secret of at least 32 characters, the same for
+**Stateless, for hosting.** Start the server as
+`preflight-review-mcp --mode stateless` (or set `PREFLIGHT_MODE=stateless`), and
+set `PREFLIGHT_SIGNING_KEY` to a secret of at least 32 characters, the same for
 every copy of the server:
 
 ```sh

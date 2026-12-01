@@ -147,3 +147,17 @@ async def test_a_record_edited_outside_preflight_is_refused(stateless) -> None:
 def test_a_bad_configuration_stops_the_server_with_a_reason(env: dict, message: str) -> None:
     with pytest.raises(ConfigError, match=message):
         build_server(env)
+
+
+async def test_the_mode_argument_overrides_the_environment() -> None:
+    server = build_server({"PREFLIGHT_MODE": "local", "PREFLIGHT_SIGNING_KEY": KEY},
+                          mode="stateless")
+    assert "list_reviews" not in {tool.name for tool in await server.list_tools()}
+
+
+def test_the_command_line_refuses_stateless_without_a_key(monkeypatch, capsys) -> None:
+    from preflight_mcp.server import main
+
+    monkeypatch.delenv("PREFLIGHT_SIGNING_KEY", raising=False)
+    assert main(["--mode", "stateless"]) == 2
+    assert "PREFLIGHT_SIGNING_KEY" in capsys.readouterr().err
