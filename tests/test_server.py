@@ -60,7 +60,30 @@ async def test_stateless_tools_store_nothing(stateless) -> None:
     tools = {tool.name: tool for tool in await stateless.list_tools()}
     assert "list_reviews" not in tools  # nothing is stored, so nothing to list
     assert all(tool.annotations.read_only_hint for tool in tools.values())
-    assert "review" in tools["record_test_result"].input_schema["properties"]
+
+
+@pytest.mark.parametrize("mode", ["local", "stateless"])
+async def test_tool_schemas_describe_review_references_and_evidence(mode, local, stateless) -> None:
+    server = local if mode == "local" else stateless
+    tools = {tool.name: tool for tool in await server.list_tools()}
+    for name, tool in tools.items():
+        assert tool.description, name
+        properties = tool.input_schema["properties"]
+        for field, schema in properties.items():
+            assert schema.get("description"), (name, field)
+        if name in {"list_templates", "list_reviews", "start_review"}:
+            continue
+        if mode == "local":
+            description = properties["review_id"]["description"]
+            assert "review.id" in description and "revise_workflow" in description
+        else:
+            description = properties["review"]["description"]
+            assert "structuredContent.review" in description and "signature" in description
+
+    result_fields = tools["record_test_result"].input_schema["properties"]
+    assert "check.control_version" in result_fields["expected_control_version"]["description"]
+    assert "inconclusive" in result_fields["outcome"]["description"]
+    assert "check.id" in result_fields["check_id"]["description"]
 
 
 async def test_local_prompts_render_review_guidance(local, stateless) -> None:

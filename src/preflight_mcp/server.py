@@ -54,54 +54,97 @@ from .store import LocalStore
 NAME = "Preflight Review"
 
 # Parameter descriptions a client shows its model, so it asks the right things.
-Title = Annotated[str, Field(description="A short name for the workflow under review.")]
+Title = Annotated[str, Field(
+    description=f"A single-line workflow name, up to {engine.MAX_LINE} characters, "
+                "such as 'Support reply drafts'.")]
 TemplateArg = Annotated[Template, Field(
-    description="The kind of workflow. list_templates shows the checks each one asks.")]
-Trigger = Annotated[str, Field(description="What starts the workflow, e.g. a new support ticket.")]
-Data = Annotated[str, Field(description="What data the workflow reads, and where it comes from.")]
-Actions = Annotated[str, Field(description="What the workflow can do: draft, send, refund.")]
-Approval = Annotated[str, Field(description="Who or what must approve before an action happens.")]
-Recovery = Annotated[str, Field(description="How the workflow is stopped and its effects undone.")]
+    description="Choose customer_support for ticket and reply flows, document_search for "
+                "retrieval, or internal_operations for back-office automation. Use list_templates "
+                "to inspect each checklist before choosing.")]
+Trigger = Annotated[str, Field(
+    description="The event, schedule, or user action that starts the workflow, such as a new "
+                "support ticket.")]
+Data = Annotated[str, Field(
+    description="What the workflow reads and which systems it reads from, such as ticket text "
+                "and the current policy from a knowledge base.")]
+Actions = Annotated[str, Field(
+    description="What the workflow can do and what effects it can cause, such as drafting a "
+                "reply, sending it to a customer, or issuing a refund.")]
+Approval = Annotated[str, Field(
+    description="Which actions require approval and who or what authorizes them, such as a "
+                "support lead approving each outbound reply.")]
+Recovery = Annotated[str, Field(
+    description="How to stop the workflow and undo or contain its effects after a failure.")]
 CheckId = Annotated[str, Field(
-    description="A check's id, as get_next_question or get_review returns it.")]
+    description="A check ID from check.id in get_next_question or review.checks[].id in "
+                "get_review, such as 'rollback'.")]
 SeverityArg = Annotated[Severity, Field(
-    description="blocker keeps the recommendation at blocked until the check passes; an open "
-                "major check makes it ready with conditions.")]
-Question = Annotated[str, Field(description="The workflow-specific question for the reviewer.")]
-Scenario = Annotated[str, Field(description="How to test the check and what result to expect.")]
+    description="Choose blocker if this check must pass before recommending readiness. An open "
+                "major check yields 'ready with conditions' once all blockers pass.")]
+Question = Annotated[str, Field(
+    description="The question to ask the reviewer about the specific risk, such as 'Who "
+                "prevents a reply from sending after its ticket is reassigned?'.")]
+Scenario = Annotated[str, Field(
+    description="A test setup and observable expected result, such as 'Reassign a ticket "
+                "while approval is pending and verify the reply stays unsent.'.")]
 DeferredChecks = Annotated[list[str] | None, Field(
-    description="Open check IDs to skip for this question only. They stay open in the review.")]
-Owner = Annotated[str, Field(description="The named person responsible for this control.")]
-Control = Annotated[str, Field(description="The control that prevents or catches the failure.")]
+    description="Open check IDs from this review to skip for this call only, for example while "
+                "waiting for evidence. The skipped checks stay open.")]
+Owner = Annotated[str, Field(
+    description=f"The user-confirmed name of the person responsible for this control, on one "
+                f"line and up to {engine.MAX_LINE} characters.")]
+Control = Annotated[str, Field(
+    description="The user-confirmed safeguard that prevents, detects, or contains this risk. "
+                "After a failed test, describe the changed safeguard.")]
 OutcomeArg = Annotated[Outcome, Field(
-    description="What the test showed, exactly as the user reported it.")]
+    description="Use the reported test outcome. Use passed when the expected result was "
+                "observed, failed when it was unmet, or inconclusive when the test was "
+                "insufficient to tell.")]
 Evidence = Annotated[str, Field(
-    description="What the test showed and where the proof is: a ticket, log or run reference.")]
+    description="The observed behavior and any supporting ticket, log, or run ID reported by "
+                "the user. For example, 'Run 42 confirmed an unapproved reply stayed unsent'.")]
 ControlVersion = Annotated[int | None, Field(
-    description="The check's control_version when tested. A mismatch refuses stale evidence.",
+    description="Optional stale-evidence guard. Copy check.control_version from "
+                "get_next_question when asking for the test, and pass that same integer with "
+                "the result. A mismatch rejects the write.",
     strict=True, ge=0)]
 WithdrawReason = Annotated[str, Field(
-    description="Why the result is withdrawn, e.g. its evidence belonged to another check.")]
-Reviewer = Annotated[str, Field(description="The human reviewer who states the decision.")]
-DecisionArg = Annotated[DecisionWord, Field(description="The decision the reviewer stated.")]
+    description="Why the existing result should stop counting, such as 'Run 42 used an "
+                "older build'. This reason is retained in the test history.")]
+Reviewer = Annotated[str, Field(
+    description=f"The name of the human who stated the decision, on one line and up to "
+                f"{engine.MAX_LINE} characters.")]
+DecisionArg = Annotated[DecisionWord, Field(
+    description="The named reviewer's stated decision. approve requires all checks to have "
+                "passed. For 'approve with conditions', include the conditions in reason. "
+                "Use hold when the reviewer has decided to hold the launch.")]
 Reason = Annotated[str, Field(
-    description="Why. For 'approve with conditions', name the conditions.")]
-Closer = Annotated[str, Field(description="The named person closing the review.")]
+    description="The reviewer's rationale. For 'approve with conditions', record the "
+                "specific conditions the reviewer gave.")]
+Closer = Annotated[str, Field(
+    description=f"The name of the person closing the review, on one line and up to "
+                f"{engine.MAX_LINE} characters.")]
 CloseReason = Annotated[str, Field(
-    description="Why the review ends without a decision, e.g. the workflow was abandoned.")]
+    description="Why the review is ending without a launch decision, such as 'The workflow "
+                "was abandoned'.")]
 RevisionReason = Annotated[str | None, Field(
-    description="Reason for the revision. Required to omit checks or to revisit an unchanged "
-                "workflow after a decision or closure.")]
+    description="Why a fresh review is needed. Required when omitting custom checks or when "
+                "revisiting an unchanged workflow after a decision or closure.")]
 OmittedChecks = Annotated[list[str] | None, Field(
-    description="Custom check IDs to leave out of this revision. Requires a revision reason.")]
+    description="IDs of checks with custom=true in the earlier review to omit from the new "
+                "review. Requires revision_reason. Leave unset to keep all custom checks.")]
 IncludeClosed = Annotated[bool, Field(
-    description="Also list the reviews that were closed without a decision.")]
-ReviewId = Annotated[str, Field(description="The review's id, from start_review or list_reviews.")]
+    description="Set true to include reviews closed without a decision. Defaults to false. "
+                "Decided reviews are included either way.")]
+ReviewId = Annotated[str, Field(
+    description="The saved review ID, from review.id in start_review or revise_workflow, or "
+                "from reviews[].id in list_reviews.")]
 PromptReviewId = Annotated[str, Field(
     description="The saved review's ID, from start_review, revise_workflow, or list_reviews.",
     pattern=r"^[0-9a-f]{32}$")]
 Record = Annotated[ReviewRecord, Field(
-    description="The review exactly as Preflight last returned it, signature included.")]
+    description="Pass structuredContent.review from the latest call that returned this signed "
+                "review. Copy the complete object unchanged, including its signature.")]
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 ADDS = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False,
@@ -110,6 +153,79 @@ OVERWRITES = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempoten
                              openWorldHint=False)
 # Stateless tools change nothing outside the call: they return a new record.
 COMPUTES = ToolAnnotations(readOnlyHint=True, idempotentHint=False, openWorldHint=False)
+
+# Both storage modes expose the same review operations and publish the same usage guidance.
+START_REVIEW = (
+    "Start a launch review for a workflow with no prior review. Supply the workflow scope and "
+    "template. Returns an open review with a blocker-first checklist. Call get_next_question "
+    "to start the interview. Use revise_workflow for a follow-up linked to an earlier review."
+)
+GET_NEXT_QUESTION = (
+    "Get one question to ask the user in an open launch review, with blockers first. Call after "
+    "start_review or revise_workflow, when resuming, or after recording a control or test result. "
+    "For control or remediation, follow up with record_control. For test or retest, follow up "
+    "with record_test_result once the user reports evidence. This read-only call returns no "
+    "question when done=true (all checks passed) or blocked_by_deferral=true (deferred_check_ids "
+    "skipped every remaining open check). Use get_review for a decided or closed review."
+)
+ADD_REVIEW_CHECK = (
+    "Add a new custom risk check to an open launch review when its template misses a "
+    "workflow-specific failure. Supply a severity, a reviewer question, and a test scenario "
+    "with the expected result. Find the generated check ID in the updated checklist. Use "
+    "record_control to assign a safeguard to an existing check."
+)
+RECORD_CONTROL = (
+    "Record a user-confirmed owner and safeguard for an existing check in an open review. "
+    "This replaces the current owner and control, increments control_version, and clears the "
+    "current result while keeping the test history. After a failure, record a changed control "
+    "before asking for retest evidence."
+)
+RECORD_TEST_RESULT = (
+    "Record a user-reported test result and evidence for a check in an open review. The check "
+    "needs a recorded owner and control. After failure, call record_control with the remediation "
+    "before recording a retest. Pass the tested control_version as expected_control_version "
+    "to guard against stale evidence. This appends a test attempt, updates the current outcome, "
+    "and recalculates the recommendation."
+)
+WITHDRAW_TEST_RESULT = (
+    "Correct a test result recorded in error, for example evidence from the wrong build. "
+    "Requires a current result in an open review. Clears that result, reopens the check, and "
+    "marks the attempt withdrawn in the history with the reason. Use record_test_result to "
+    "record newly reported test evidence."
+)
+RECORD_DECISION = (
+    "Record an explicit launch decision from a named human reviewer. This freezes the open "
+    "review as decided and snapshots the checks that were still open. approve requires all "
+    "checks to have passed. Record 'approve with conditions' with the reviewer's conditions, "
+    "or hold with their reason, when they state either decision. Use close_review when "
+    "the review is ending without a decision."
+)
+CLOSE_REVIEW = (
+    "End an open review without a launch decision when the work is abandoned or superseded. "
+    "Record the person and reason for closure. The review becomes closed and frozen. Use "
+    "record_decision when a named reviewer states an approval or hold."
+)
+REVISE_WORKFLOW = (
+    "Create a new review linked to an earlier review when the workflow scope changes. Supply "
+    "all five workflow fields, including unchanged values. The new review has a new ID, "
+    "records what changed, and needs fresh evidence on every check. The earlier review is "
+    "preserved. To revisit an unchanged workflow, the earlier review must be decided or "
+    "closed and revision_reason is required. Use start_review for a workflow with no prior review."
+)
+GET_REVIEW = (
+    "Read the complete launch review as structured data for status or audit. Returns the "
+    "workflow, state, recommendation, progress, open blockers and findings, checks with "
+    "owners, controls and test history, and any recorded decision or closure. Use "
+    "get_next_question to continue the interview or export_brief for a Markdown handoff."
+)
+EXPORT_BRIEF = (
+    "Render a human-readable Markdown brief for a launch meeting, client handoff, or review "
+    "archive. Includes workflow scope, recommendation, checks, owners, evidence and test "
+    "history, and any recorded decision, closure, or revision. Rendering is read-only. "
+    "The caller handles delivery. Use get_review for structured data."
+)
+SAVE_UPDATE = " Saves the update in local SQLite and returns the review status."
+SIGNED_UPDATE = " Returns the updated signed review for the client to pass to the next call."
 
 COMMON_INSTRUCTIONS = (
     "Preflight runs a launch-readiness review of an AI workflow before it goes live. Start a "
@@ -160,8 +276,8 @@ def _next(review: dict, deferred_check_ids: list[str] | None) -> NextQuestion:
 def _register_common(mcp: MCPServer) -> None:
     @mcp.tool(annotations=READ_ONLY)
     def list_templates() -> Templates:
-        """List the review templates and the checks each one asks. Use it to choose the
-        template for start_review."""
+        """Compare launch review templates before calling start_review. Takes no inputs and
+        returns each template name with its built-in check IDs, severities, and questions."""
         return Templates(templates=[
             TemplateInfo(name=name, checks=[
                 TemplateCheck(id=key, severity=severity, question=question)
@@ -209,12 +325,13 @@ def _register_local_prompts(mcp: MCPServer) -> None:
 
 
 def _register_local(mcp: MCPServer, store: LocalStore) -> None:
-    @mcp.tool(annotations=ADDS)
+    @mcp.tool(
+        description=START_REVIEW + " Saves the review in local SQLite. Use the returned "
+                    "review.id as review_id in later calls.",
+        annotations=ADDS,
+    )
     def start_review(title: Title, template: TemplateArg, trigger: Trigger, data: Data,
                      actions: Actions, approval: Approval, recovery: Recovery) -> ReviewStatus:
-        """Start a review of a workflow that has not been reviewed before. Returns the review
-        with its checklist, blockers first; call get_next_question next. For a changed version
-        of a workflow already reviewed, use revise_workflow instead."""
         with explained():
             review = engine.new_review(title, template,
                                        _workflow(trigger, data, actions, approval, recovery))
@@ -222,99 +339,77 @@ def _register_local(mcp: MCPServer, store: LocalStore) -> None:
 
     @mcp.tool(annotations=READ_ONLY)
     def list_reviews(include_closed: IncludeClosed = False) -> ReviewList:
-        """List saved reviews, newest first, with each one's state and recommendation, to find
-        the review_id of an earlier review and resume it. Reviews closed without a decision
-        are left out unless include_closed is true."""
+        """Find a saved review ID in local SQLite. Returns newest-first summaries with the title,
+        state, recommendation, and decision. Set include_closed to find reviews closed without
+        a decision. Use get_review for the full record or get_next_question to resume an open
+        review."""
         return ReviewList(reviews=store.summaries(include_closed))
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(description=GET_NEXT_QUESTION, annotations=READ_ONLY)
     def get_next_question(
         review_id: ReviewId, deferred_check_ids: DeferredChecks = None
     ) -> NextQuestion:
-        """Get the next open check, blockers first, and the question to ask the user about it.
-        Stage 'control' asks who owns the control and what it is, 'test' and 'retest' ask what
-        a test showed, and 'remediation' asks what will change after a failed test. done is
-        true once every check has passed. deferred_check_ids skips checks still waiting on
-        evidence; they stay open."""
         with explained():
             return _next(store.load(review_id), deferred_check_ids)
 
-    @mcp.tool(annotations=ADDS)
+    @mcp.tool(description=ADD_REVIEW_CHECK + SAVE_UPDATE, annotations=ADDS)
     def add_review_check(review_id: ReviewId, severity: SeverityArg, question: Question,
                          scenario: Scenario) -> ReviewStatus:
-        """Add a check for a risk this workflow has that the template's checks miss, with a
-        test scenario and its expected result. It joins the checklist, blockers first."""
         with explained(), store.edit(review_id) as review:
             engine.add_check(review, severity, question, scenario)
         return ReviewStatus(**engine.status(review))
 
-    @mcp.tool(annotations=OVERWRITES)
+    @mcp.tool(description=RECORD_CONTROL + SAVE_UPDATE, annotations=OVERWRITES)
     def record_control(review_id: ReviewId, check_id: CheckId, owner: Owner,
                        control: Control) -> ReviewStatus:
-        """Record who owns a check's control and what the control is, once the user has named
-        both. This replaces the check's owner and control and clears its current result;
-        earlier test attempts stay in its history. After a failed test, the new control must
-        differ from the one that failed."""
         with explained(), store.edit(review_id) as review:
             engine.record_control(review, check_id, owner, control)
         return ReviewStatus(**engine.status(review))
 
-    @mcp.tool(annotations=ADDS)
+    @mcp.tool(description=RECORD_TEST_RESULT + SAVE_UPDATE, annotations=ADDS)
     def record_test_result(
         review_id: ReviewId, check_id: CheckId, outcome: OutcomeArg, evidence: Evidence,
         expected_control_version: ControlVersion = None,
     ) -> ReviewStatus:
-        """Record the result of a test the user ran on a check's control, with its evidence.
-        The check needs an owner and a control first, and a failed check needs a new control
-        before a retest. Record only what the user reports; never invent a result. Pass the
-        check's control_version as expected_control_version to refuse stale evidence."""
         with explained(), store.edit(review_id) as review:
             engine.record_test(review, check_id, outcome, evidence,
                                expected_control_version=expected_control_version)
         return ReviewStatus(**engine.status(review))
 
-    @mcp.tool(annotations=ADDS)
+    @mcp.tool(description=WITHDRAW_TEST_RESULT + SAVE_UPDATE, annotations=ADDS)
     def withdraw_test_result(review_id: ReviewId, check_id: CheckId,
                              reason: WithdrawReason) -> ReviewStatus:
-        """Withdraw a check's current test result when it was recorded in error, such as
-        evidence that belonged to another check. The check is open again, and the attempt
-        stays in its history marked withdrawn, with the reason. To report a newer test of the
-        same control instead, use record_test_result."""
         with explained(), store.edit(review_id) as review:
             engine.withdraw_result(review, check_id, reason)
         return ReviewStatus(**engine.status(review))
 
-    @mcp.tool(annotations=ADDS)
+    @mcp.tool(description=RECORD_DECISION + SAVE_UPDATE, annotations=ADDS)
     def record_decision(review_id: ReviewId, reviewer: Reviewer, decision: DecisionArg,
                         reason: Reason) -> ReviewStatus:
-        """Record the decision a named human reviewer states, and freeze the review. A plain
-        approve needs every check passed; with checks open, use 'approve with conditions' or
-        'hold'. Never record a decision the user did not state. To end a review without a
-        decision, use close_review."""
         with explained(), store.edit(review_id) as review:
             engine.record_decision(review, reviewer, decision, reason)
         return ReviewStatus(**engine.status(review))
 
-    @mcp.tool(annotations=ADDS)
+    @mcp.tool(
+        description=CLOSE_REVIEW + SAVE_UPDATE + " Find closed reviews using list_reviews with "
+                    "include_closed=true.",
+        annotations=ADDS,
+    )
     def close_review(review_id: ReviewId, reviewer: Closer,
                      reason: CloseReason) -> ReviewStatus:
-        """Close a review that will not reach a decision, such as an abandoned or superseded
-        workflow. The review is frozen and leaves list_reviews unless include_closed is set.
-        To record a go or no-go, use record_decision instead."""
         with explained(), store.edit(review_id) as review:
             engine.close_review(review, reviewer, reason)
         return ReviewStatus(**engine.status(review))
 
-    @mcp.tool(annotations=ADDS)
+    @mcp.tool(
+        description=REVISE_WORKFLOW + " Saves the new review in local SQLite. Use its "
+                    "review.id as review_id in later calls.",
+        annotations=ADDS,
+    )
     def revise_workflow(review_id: ReviewId, trigger: Trigger, data: Data, actions: Actions,
                         approval: Approval, recovery: Recovery,
                         revision_reason: RevisionReason = None,
                         omit_custom_check_ids: OmittedChecks = None) -> ReviewStatus:
-        """Start a new review of a changed version of a workflow that was already reviewed,
-        linked to the earlier review, which stays as it was. It records what changed and
-        needs fresh evidence on every check. An unchanged workflow can be revisited after a
-        decision or closure with a revision_reason, which omitting custom checks also needs.
-        For a workflow never reviewed, use start_review."""
         with explained():
             review = store.revise(review_id,
                                   _workflow(trigger, data, actions, approval, recovery),
@@ -322,20 +417,13 @@ def _register_local(mcp: MCPServer, store: LocalStore) -> None:
                                   omit_custom_check_ids=omit_custom_check_ids)
             return ReviewStatus(**engine.status(review))
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(description=GET_REVIEW, annotations=READ_ONLY)
     def get_review(review_id: ReviewId) -> ReviewStatus:
-        """Get a review as structured data: every check with its owner, control, result and
-        test history, the decision or closure, and the review's state, recommendation, open
-        findings and progress. For a Markdown document to share with people, use
-        export_brief."""
         with explained():
             return ReviewStatus(**engine.status(store.load(review_id)))
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(description=EXPORT_BRIEF, annotations=READ_ONLY)
     def export_brief(review_id: ReviewId) -> Brief:
-        """Export a review as a Markdown brief for people, such as a client or a launch board.
-        Recorded text appears as plain text, so it cannot add sections or links. To read the
-        review's data, use get_review instead."""
         with explained():
             return Brief(markdown=engine.brief(store.load(review_id)))
 
@@ -352,112 +440,79 @@ def _register_stateless(mcp: MCPServer, key: bytes) -> None:
         body = ReviewRecord.model_validate(review).model_dump(mode="json")
         return ReviewStatus(**engine.status(signing.sign(body, key)))
 
-    @mcp.tool(annotations=COMPUTES)
+    @mcp.tool(
+        description=START_REVIEW + " Keep the returned signed review and pass it to the next "
+                    "call. The server stores nothing.",
+        annotations=COMPUTES,
+    )
     def start_review(title: Title, template: TemplateArg, trigger: Trigger, data: Data,
                      actions: Actions, approval: Approval, recovery: Recovery) -> ReviewStatus:
-        """Start a review of a workflow that has not been reviewed before, with its checklist,
-        blockers first. This server stores nothing: keep the returned 'review' and pass it
-        back unchanged to the next call. For a changed version of a workflow already
-        reviewed, use revise_workflow instead."""
         with explained():
             return signed(engine.new_review(
                 title, template, _workflow(trigger, data, actions, approval, recovery)))
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(description=GET_NEXT_QUESTION, annotations=READ_ONLY)
     def get_next_question(review: Record,
                           deferred_check_ids: DeferredChecks = None) -> NextQuestion:
-        """Get the next open check, blockers first, and the question to ask the user about it.
-        Stage 'control' asks who owns the control and what it is, 'test' and 'retest' ask what
-        a test showed, and 'remediation' asks what will change after a failed test. done is
-        true once every check has passed. deferred_check_ids skips checks still waiting on
-        evidence; they stay open."""
         with explained():
             return _next(opened(review), deferred_check_ids)
 
-    @mcp.tool(annotations=COMPUTES)
+    @mcp.tool(description=ADD_REVIEW_CHECK + SIGNED_UPDATE, annotations=COMPUTES)
     def add_review_check(review: Record, severity: SeverityArg, question: Question,
                          scenario: Scenario) -> ReviewStatus:
-        """Add a check for a risk this workflow has that the template's checks miss, with a
-        test scenario and its expected result, and return the updated review. It joins the
-        checklist, blockers first."""
         with explained():
             body = opened(review)
             engine.add_check(body, severity, question, scenario)
             return signed(body)
 
-    @mcp.tool(annotations=COMPUTES)
+    @mcp.tool(description=RECORD_CONTROL + SIGNED_UPDATE, annotations=COMPUTES)
     def record_control(review: Record, check_id: CheckId, owner: Owner,
                        control: Control) -> ReviewStatus:
-        """Record who owns a check's control and what the control is, once the user has named
-        both, and return the updated review. This clears the check's current result; earlier
-        test attempts stay in its history. After a failed test, the new control must differ
-        from the one that failed."""
         with explained():
             return signed(engine.record_control(opened(review), check_id, owner, control))
 
-    @mcp.tool(annotations=COMPUTES)
+    @mcp.tool(description=RECORD_TEST_RESULT + SIGNED_UPDATE, annotations=COMPUTES)
     def record_test_result(
         review: Record, check_id: CheckId, outcome: OutcomeArg, evidence: Evidence,
         expected_control_version: ControlVersion = None,
     ) -> ReviewStatus:
-        """Record the result of a test the user ran on a check's control, with its evidence,
-        and return the updated review. The check needs an owner and a control first, and a
-        failed check needs a new control before a retest. Record only what the user reports;
-        never invent a result. Pass the check's control_version as expected_control_version
-        to refuse stale evidence."""
         with explained():
             return signed(engine.record_test(opened(review), check_id, outcome, evidence,
                                              expected_control_version=expected_control_version))
 
-    @mcp.tool(annotations=COMPUTES)
+    @mcp.tool(description=WITHDRAW_TEST_RESULT + SIGNED_UPDATE, annotations=COMPUTES)
     def withdraw_test_result(review: Record, check_id: CheckId,
                              reason: WithdrawReason) -> ReviewStatus:
-        """Withdraw a check's current test result when it was recorded in error, such as
-        evidence that belonged to another check, and return the updated review with the check
-        open again. The attempt stays in its history marked withdrawn, with the reason. To
-        report a newer test of the same control instead, use record_test_result."""
         with explained():
             return signed(engine.withdraw_result(opened(review), check_id, reason))
 
-    @mcp.tool(annotations=COMPUTES)
+    @mcp.tool(description=RECORD_DECISION + SIGNED_UPDATE, annotations=COMPUTES)
     def record_decision(review: Record, reviewer: Reviewer, decision: DecisionArg,
                         reason: Reason) -> ReviewStatus:
-        """Record the decision a named human reviewer states, and return the review frozen. A
-        plain approve needs every check passed; with checks open, use 'approve with
-        conditions' or 'hold'. Never record a decision the user did not state. To end a
-        review without a decision, use close_review."""
         with explained():
             return signed(engine.record_decision(opened(review), reviewer, decision, reason))
 
-    @mcp.tool(annotations=COMPUTES)
+    @mcp.tool(description=CLOSE_REVIEW + SIGNED_UPDATE, annotations=COMPUTES)
     def close_review(review: Record, reviewer: Closer, reason: CloseReason) -> ReviewStatus:
-        """Close a review that will not reach a decision, such as an abandoned or superseded
-        workflow, and return it frozen. To record a go or no-go, use record_decision
-        instead."""
         with explained():
             return signed(engine.close_review(opened(review), reviewer, reason))
 
-    @mcp.tool(annotations=COMPUTES)
+    @mcp.tool(
+        description=REVISE_WORKFLOW + " Use the new signed review in later calls for this version.",
+        annotations=COMPUTES,
+    )
     def revise_workflow(review: Record, trigger: Trigger, data: Data, actions: Actions,
                         approval: Approval, recovery: Recovery,
                         revision_reason: RevisionReason = None,
                         omit_custom_check_ids: OmittedChecks = None) -> ReviewStatus:
-        """Start a new, signed review of a changed version of a workflow that was already
-        reviewed, linked to the earlier review. It records what changed and needs fresh
-        evidence on every check. An unchanged workflow can be revisited after a decision or
-        closure with a revision_reason, which omitting custom checks also needs. For a
-        workflow never reviewed, use start_review."""
         with explained():
             return signed(engine.revise(
                 opened(review), _workflow(trigger, data, actions, approval, recovery),
                 revision_reason=revision_reason, omit_custom_check_ids=omit_custom_check_ids))
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(description=GET_REVIEW + " Verifies the supplied record's signature.",
+              annotations=READ_ONLY)
     def get_review(review: Record) -> Annotated[CallToolResult, ReviewStatus]:
-        """Check a review's signature and get it as structured data: every check with its
-        owner, control, result and test history, the decision or closure, and the review's
-        state, recommendation, open findings and progress. For a Markdown document to share
-        with people, use export_brief."""
         with explained():
             record = supplied(review)
             status = engine.status(signing.verify(record, key))
@@ -469,11 +524,12 @@ def _register_stateless(mcp: MCPServer, key: bytes) -> None:
                 structured_content=status,
             )
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(
+        description=EXPORT_BRIEF + " Verifies the record and includes its signature prefix "
+                    "as a reference.",
+        annotations=READ_ONLY,
+    )
     def export_brief(review: Record) -> Brief:
-        """Export a review as a Markdown brief for people, such as a client or a launch board,
-        with the record's signature. Recorded text appears as plain text, so it cannot add
-        sections or links. To read the review's data, use get_review instead."""
         with explained():
             record = supplied(review)
             signing.verify(record, key)
