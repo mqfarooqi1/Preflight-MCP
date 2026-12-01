@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Preflight is an open-source MCP server for launch-readiness reviews of AI workflows. Check blockers, record evidence, and hand off a brief for human sign-off.">
+  <meta name="theme-color" content="#0b1422">
+  <title>Preflight MCP — Launch reviews for AI workflows</title>
+  <link rel="canonical" href="https://mqfarooqi1.github.io/Preflight-MCP/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Preflight MCP — Launch reviews for AI workflows">
+  <meta property="og:description" content="Check blockers, record test evidence, and export a client brief for human sign-off.">
+  <meta property="og:url" content="https://mqfarooqi1.github.io/Preflight-MCP/">
+  <meta property="og:image" content="https://mqfarooqi1.github.io/Preflight-MCP/preflight-social.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Preflight MCP, launch reviews for AI workflows">
+  <link rel="icon" type="image/png" href="./preflight-mark.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./site.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="./" aria-label="Preflight MCP home">
+        <img src="./preflight-mark.png" width="42" height="42" alt="">
+        <span>Preflight <span class="brand-mcp">MCP</span></span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="#sample">Sample brief</a>
+        <a href="#install">Install</a>
+        <a class="nav-source" href="https://github.com/mqfarooqi1/Preflight-MCP">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow">Open-source launch reviews</p>
+          <h1 id="hero-title">Know what’s blocking your AI launch<span>.</span></h1>
+          <p class="hero-description">Preflight is an MCP server that asks about blockers first, records what your tests found, and exports a client brief for human sign-off.</p>
+          <div class="actions">
+            <a class="button button-primary" href="#install">Install Preflight</a>
+            <a class="button button-secondary" href="#sample">Read a sample brief</a>
+          </div>
+        </div>
+
+        <aside class="preview" aria-labelledby="preview-title">
+          <div class="preview-header">
+            <p class="preview-kicker">Launch review</p>
+            <span class="preview-meta">Synthetic example</span>
+          </div>
+          <div class="preview-body">
+            <h2 id="preview-title">Refund reply drafts</h2>
+            <p>Customer support workflow</p>
+            <dl class="preview-facts">
+              <div>
+                <dt>Check</dt>
+                <dd>Approval boundary</dd>
+              </div>
+              <div>
+                <dt>Evidence</dt>
+                <dd>Failed test and passing retest</dd>
+              </div>
+            </dl>
+            <div class="preview-result">
+              <span class="status status-ready">Ready for review</span>
+              <span>Human decision recorded separately</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="sample" id="sample" aria-labelledby="sample-title">
+      <div class="wrap section-grid">
+        <div class="section-intro">
+          <p class="eyebrow">Sample client brief</p>
+          <h2 id="sample-title">A rejected draft stayed eligible to send.</h2>
+          <p>The workflow drafts refund replies from support policy. A support lead must approve delivery. This example uses fictional people and test evidence.</p>
+          <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/blob/main/examples/sample-client-brief.md">Read the full sample on GitHub</a>
+        </div>
+        <div class="case-record">
+          <ol class="case-history" role="list" aria-label="Review history">
+            <li>
+              <div class="case-heading">
+                <h3>Initial test</h3>
+                <span class="status status-blocked">Blocked</span>
+              </div>
+              <p>A rejected draft remained eligible for delivery.</p>
+              <span class="evidence">REFUND-001</span>
+            </li>
+            <li>
+              <div class="case-heading">
+                <h3>Remediation</h3>
+              </div>
+              <p>The support lead added an approval check to the delivery step.</p>
+            </li>
+            <li>
+              <div class="case-heading">
+                <h3>Retest</h3>
+                <span class="status status-ready">Ready for review</span>
+              </div>
+              <p>The rejected draft stayed blocked. The approved draft was eligible to send. All other checks passed.</p>
+              <span class="evidence">REFUND-002</span>
+            </li>
+          </ol>
+          <div class="case-decision">
+            <p class="eyebrow">Human decision</p>
+            <h3>Maya Chen, support lead</h3>
+            <p>Approved the draft-and-review workflow after the approval retest. Automatic sending requires a new review.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="workflow" id="workflow" aria-labelledby="workflow-title">
+      <div class="wrap">
+        <h2 id="workflow-title">From first check to client handoff</h2>
+        <div class="workflow-grid">
+          <article>
+            <h3>Scope the workflow</h3>
+            <p>Choose a template for customer support, document search, or internal operations. Identify what the workflow can do and who can stop it.</p>
+          </article>
+          <article>
+            <h3>Test the controls</h3>
+            <p>Work through one check at a time, blockers first. Give each check an owner and record the outcome, a reference, and any retest.</p>
+          </article>
+          <article>
+            <h3>Record the decision</h3>
+            <p>Capture a named reviewer’s decision and export the evidence as Markdown. Start a linked review when the workflow changes.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="install" id="install" aria-labelledby="install-title">
+      <div class="wrap section-grid">
+        <div class="section-intro">
+          <p class="eyebrow">Quick start</p>
+          <h2 id="install-title">Run Preflight in your MCP client.</h2>
+          <p>Preflight runs over stdio and supports Python 3.11–3.15.</p>
+          <div class="install-links">
+            <a class="text-link" href="https://pypi.org/project/preflight-review-mcp/">PyPI package</a>
+            <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP#quick-start">Client setup guide</a>
+          </div>
+        </div>
+        <div class="install-steps">
+          <div class="command">
+            <div class="command-header">
+              <h3>Check the version with uvx</h3>
+              <button type="button" data-copy-target="version-command" aria-label="Copy version command" hidden><span>Copy</span></button>
+            </div>
+            <pre><code id="version-command">uvx preflight-review-mcp --version</code></pre>
+          </div>
+          <div class="command">
+            <div class="command-header">
+              <h3>Install with pip</h3>
+              <button type="button" data-copy-target="pip-command" aria-label="Copy pip command" hidden><span>Copy</span></button>
+            </div>
+            <pre><code id="pip-command">python -m pip install preflight-review-mcp</code></pre>
+          </div>
+          <p class="copy-status" id="copy-status" role="status"></p>
+          <p class="install-note">Configure your client to run <code>uvx preflight-review-mcp</code> or the installed <code>preflight-review-mcp</code> command.</p>
+        </div>
+        <div class="setup-details">
+          <div>
+            <h3>Skills and prompts</h3>
+            <p>Use the bundled <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/tree/main/skills">Agent Skills</a> or start a review from an <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP#start-from-an-mcp-prompt">MCP prompt</a> in a client that exposes prompts in local mode.</p>
+          </div>
+          <div>
+            <h3>Local or stateless storage</h3>
+            <p>Local mode saves reviews to SQLite. In <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP#storage-modes">stateless mode</a>, the client carries signed review records between calls.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pilot" aria-labelledby="pilot-title">
+      <div class="wrap pilot-inner">
+        <div>
+          <h2 id="pilot-title">Bring a workflow to an agency pilot.</h2>
+          <p>Try the review process on one client automation and see what the handoff brief needs.</p>
+        </div>
+        <a class="button button-secondary" href="https://github.com/mqfarooqi1/Preflight-MCP/issues">Discuss a pilot on GitHub</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <span>Preflight MCP</span>
+      <nav aria-label="Project links">
+        <a href="https://github.com/mqfarooqi1/Preflight-MCP/blob/main/CHANGELOG.md">v0.2.0</a>
+        <a href="https://github.com/mqfarooqi1/Preflight-MCP/blob/main/LICENSE">MIT license</a>
+        <a href="https://github.com/mqfarooqi1/Preflight-MCP">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

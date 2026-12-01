@@ -1,6 +1,10 @@
 <!-- mcp-name: io.github.mqfarooqi1/preflight-review -->
 
+<a href="https://mqfarooqi1.github.io/Preflight-MCP/"><img src="docs/preflight-mark.png" width="72" height="72" alt="Preflight Review website"></a>
+
 # Preflight Review
+
+[Project website](https://mqfarooqi1.github.io/Preflight-MCP/) · [Sample client brief](examples/sample-client-brief.md) · [Releases](https://github.com/mqfarooqi1/Preflight-MCP/releases)
 
 [![CI](https://github.com/mqfarooqi1/Preflight-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/mqfarooqi1/Preflight-MCP/actions/workflows/ci.yml)
 ![Python 3.11 to 3.15](https://img.shields.io/badge/python-3.11%E2%80%933.15-blue.svg)
