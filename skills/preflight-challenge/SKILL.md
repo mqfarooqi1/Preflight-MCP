@@ -5,7 +5,7 @@ description: Use when a scoped AI workflow needs a failure-mode review, its temp
 
 # Challenge the workflow
 
-Start from the scoped workflow and its current checks. Use `review_record` with the local `review_id` or the current signed `review` in stateless mode. Trace what happens from trigger through downstream effect. Prioritize failure paths that are both plausible for this workflow and material to releasing it.
+Start from the scoped workflow and its current checks. Use `get_review` with the local `review_id` or the current signed `review` in stateless mode. Trace what happens from trigger through downstream effect. Prioritize failure paths that are both plausible for this workflow and material to releasing it.
 
 Look for a boundary the current checklist leaves uncovered. Examples include a missing human approval, cross-account access, a stale source, the wrong recipient, duplicate delivery, a partial failure, or an ineffective stop procedure. Treat an apparent gap as a hypothesis while the workflow's behavior is unknown. Ask one question to resolve the most consequential uncertainty.
 

@@ -5,7 +5,7 @@ description: Use when an AI workflow has changed since review, an approved relea
 
 # Compare review revisions
 
-Start with a baseline review and the proposed workflow. In local mode, load it with `review_record(review_id)`. For an existing child review, its `previous_id` identifies the baseline. In stateless mode, pass the full signed `review` to each tool in place of `review_id`. To load the baseline of a signed child review, obtain the signed baseline record whose ID matches `previous_id`. Use `workflow_diff` when available, or compare the recorded `workflow` fields. Keep the IDs visible when reporting differences.
+Start with a baseline review and the proposed workflow. In local mode, load it with `get_review(review_id)`. For an existing child review, its `previous_id` identifies the baseline. In stateless mode, pass the full signed `review` to each tool in place of `review_id`. To load the baseline of a signed child review, obtain the signed baseline record whose ID matches `previous_id`. Use `workflow_diff` when available, or compare the recorded `workflow` fields. Keep the IDs visible when reporting differences.
 
 ## Decide how to proceed
 

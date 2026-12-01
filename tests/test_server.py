@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -13,8 +14,11 @@ from preflight_mcp.server import ConfigError, build_server
 
 from .conftest import KEY, WORKFLOW
 
-READ_ONLY_LOCAL = {"list_templates", "list_reviews", "next_question", "review_record",
-                   "client_brief"}
+READ_ONLY_LOCAL = {"list_templates", "list_reviews", "get_next_question", "get_review",
+                   "export_brief"}
+CHANGES_LOCAL = {"start_review", "add_review_check", "record_control", "record_test_result",
+                 "withdraw_test_result", "record_decision", "close_review", "revise_workflow"}
+VERBS = "list|start|get|add|record|withdraw|close|revise|export"
 
 
 @pytest.fixture
@@ -34,24 +38,29 @@ async def call(server, name: str, **arguments) -> dict:
 
 async def test_local_tools_are_typed_and_annotated(local) -> None:
     tools = {tool.name: tool for tool in await local.list_tools()}
-    assert set(tools) == READ_ONLY_LOCAL | {
-        "start_review", "record_control", "record_test", "record_decision", "revise_workflow",
-        "add_review_check",
-    }
+    assert set(tools) == READ_ONLY_LOCAL | CHANGES_LOCAL
     for name, tool in tools.items():
         assert tool.output_schema is not None, name
         assert tool.annotations.open_world_hint is False, name
         assert tool.annotations.read_only_hint is (name in READ_ONLY_LOCAL), name
-    assert tools["record_test"].annotations.destructive_hint is True
-    assert tools["start_review"].annotations.destructive_hint is False
-    assert tools["add_review_check"].annotations.destructive_hint is False
+    # Only a new control overwrites anything; replaced and withdrawn results are kept.
+    destructive = {name for name, tool in tools.items() if tool.annotations.destructive_hint}
+    assert destructive == {"record_control"}
+
+
+async def test_tool_names_start_with_a_verb_and_match_across_modes(local, stateless) -> None:
+    local_names = {tool.name for tool in await local.list_tools()}
+    stateless_names = {tool.name for tool in await stateless.list_tools()}
+    assert stateless_names == local_names - {"list_reviews"}
+    for name in local_names:
+        assert re.fullmatch(rf"({VERBS})(_[a-z]+)+", name), name
 
 
 async def test_stateless_tools_store_nothing(stateless) -> None:
     tools = {tool.name: tool for tool in await stateless.list_tools()}
     assert "list_reviews" not in tools  # nothing is stored, so nothing to list
     assert all(tool.annotations.read_only_hint for tool in tools.values())
-    assert "review" in tools["record_test"].input_schema["properties"]
+    assert "review" in tools["record_test_result"].input_schema["properties"]
 
 
 async def test_local_prompts_render_review_guidance(local, stateless) -> None:
@@ -76,8 +85,8 @@ async def test_local_prompts_render_review_guidance(local, stateless) -> None:
     key = started["review"]["id"]
     resumed = await local.get_prompt("continue_review", {"review_id": key})
     handoff = await local.get_prompt("client_handoff", {"review_id": key})
-    assert "next_question" in resumed.messages[0].content.text
-    assert "client_brief" in handoff.messages[0].content.text
+    assert "get_next_question" in resumed.messages[0].content.text
+    assert "export_brief" in handoff.messages[0].content.text
     for rendered in (resumed, handoff):
         assert key in rendered.messages[0].content.text
         assert "Private review" not in rendered.messages[0].content.text
@@ -91,17 +100,17 @@ async def test_deferred_checks_stay_open_in_both_modes(mode, local, stateless) -
     started = await call(server, "start_review", title="T", template="customer_support", **WORKFLOW)
     review = started["review"]
     ref = {"review_id": review["id"]} if mode == "local" else {"review": review}
-    first = await call(server, "next_question", **ref)
+    first = await call(server, "get_next_question", **ref)
     check_id = first["check"]["id"]
-    deferred = await call(server, "next_question", **ref, deferred_check_ids=[check_id])
+    deferred = await call(server, "get_next_question", **ref, deferred_check_ids=[check_id])
     assert deferred["check"]["id"] != check_id
     assert not deferred["blocked_by_deferral"]
     all_ids = [check["id"] for check in review["checks"]]
-    paused = await call(server, "next_question", **ref, deferred_check_ids=all_ids)
+    paused = await call(server, "get_next_question", **ref, deferred_check_ids=all_ids)
     assert paused["blocked_by_deferral"] and not paused["done"]
     assert paused["check"] is None and paused["deferred_check_ids"] == all_ids
-    assert await call(server, "next_question", **ref) == first
-    record = await call(server, "review_record", **ref)
+    assert await call(server, "get_next_question", **ref) == first
+    record = await call(server, "get_review", **ref)
     assert record["recommendation"] == "blocked"
     assert check_id in record["open_findings"]
 
@@ -125,10 +134,10 @@ async def test_custom_checks_and_revisions_in_both_modes(mode, local, stateless)
                                  owner="Alice", control="Recheck version before delivery")
     stored_check = next(item for item in recorded["review"]["checks"] if item["id"] == check["id"])
     with pytest.raises(ToolError):
-        await review_tool("record_test", recorded["review"], check_id=check["id"],
+        await review_tool("record_test_result", recorded["review"], check_id=check["id"],
                           outcome="passed", evidence="stale run",
                           expected_control_version=stored_check["control_version"] + 1)
-    tested = await review_tool("record_test", recorded["review"], check_id=check["id"],
+    tested = await review_tool("record_test_result", recorded["review"], check_id=check["id"],
                                outcome="passed", evidence="current run",
                                expected_control_version=stored_check["control_version"])
     assert check["id"] not in tested["open_findings"]
@@ -139,7 +148,7 @@ async def test_custom_checks_and_revisions_in_both_modes(mode, local, stateless)
     assert revised["review"]["previous_id"] == baseline["id"]
     assert revised["review"]["revision_reason"] == "Feature removed"
     assert all(item["id"] != check["id"] for item in revised["review"]["checks"])
-    assert (await review_tool("review_record", revised["review"]))["review"] == revised["review"]
+    assert (await review_tool("get_review", revised["review"]))["review"] == revised["review"]
 
 
 async def test_a_legacy_signed_record_can_be_read_and_updated(stateless) -> None:
@@ -173,9 +182,9 @@ async def test_a_legacy_signed_record_can_be_read_and_updated(stateless) -> None
         "signature": "734c73c3155d1deed22ceb3396bb5878e9dd51f6787354818baa9a08c7a14a01",
     }
 
-    current = await call(stateless, "review_record", review=legacy)
+    current = await call(stateless, "get_review", review=legacy)
     assert current["review"] == legacy
-    brief = await call(stateless, "client_brief", review=legacy)
+    brief = await call(stateless, "export_brief", review=legacy)
     assert legacy["signature"][:16] in brief["markdown"]
     updated = await call(stateless, "record_control", review=legacy, check_id="rollback",
                          owner="Alice", control="Stop the workflow")
@@ -192,22 +201,22 @@ async def test_a_local_review_from_start_to_brief(local) -> None:
     started = await call(local, "start_review", title="Refund replies",
                          template="customer_support", **WORKFLOW)
     key = started["review"]["id"]
-    assert started["recommendation"] == "blocked"
+    assert (started["state"], started["recommendation"]) == ("open", "blocked")
     while True:
-        step = await call(local, "next_question", review_id=key)
+        step = await call(local, "get_next_question", review_id=key)
         if step["done"]:
             break
         check = step["check"]["id"]
         await call(local, "record_control", review_id=key, check_id=check, owner="Alice",
                    control=f"Control for {check}")
-        await call(local, "record_test", review_id=key, check_id=check, outcome="passed",
+        await call(local, "record_test_result", review_id=key, check_id=check, outcome="passed",
                    evidence=f"run-{check}")
     decided = await call(local, "record_decision", review_id=key, reviewer="Dana",
                          decision="approve", reason="Every check passed")
-    assert decided["recommendation"] == "ready for review"
+    assert (decided["state"], decided["recommendation"]) == ("decided", "ready for review")
     listed = await call(local, "list_reviews")
     assert listed["reviews"][0]["decision"] == "approve"
-    brief = (await call(local, "client_brief", review_id=key))["markdown"]
+    brief = (await call(local, "export_brief", review_id=key))["markdown"]
     assert "- **Decision:** approve" in brief and "run-rollback" in brief
     revised = await call(local, "revise_workflow", review_id=key,
                          **(WORKFLOW | {"actions": "Send the reply"}))
@@ -217,7 +226,7 @@ async def test_a_local_review_from_start_to_brief(local) -> None:
 
 async def test_local_mistakes_come_back_as_messages(local) -> None:
     with pytest.raises(ToolError, match="was not found"):
-        await call(local, "review_record", review_id="nope")
+        await call(local, "get_review", review_id="nope")
     started = await call(local, "start_review", title="T", template="document_search",
                          **WORKFLOW)
     key = started["review"]["id"]
@@ -225,11 +234,47 @@ async def test_local_mistakes_come_back_as_messages(local) -> None:
         await call(local, "record_decision", review_id=key, reviewer="Dana",
                    decision="approve", reason="Looks fine")
     with pytest.raises(ToolError, match="before its test result"):
-        await call(local, "record_test", review_id=key, check_id="rollback", outcome="passed",
-                   evidence="x")
+        await call(local, "record_test_result", review_id=key, check_id="rollback",
+                   outcome="passed", evidence="x")
+    with pytest.raises(ToolError, match="no current result"):
+        await call(local, "withdraw_test_result", review_id=key, check_id="rollback",
+                   reason="Filed by mistake")
     # the refused calls changed nothing
-    record = await call(local, "review_record", review_id=key)
-    assert record["review"]["decision"] is None
+    record = await call(local, "get_review", review_id=key)
+    assert record["review"]["decision"] is None and record["state"] == "open"
+
+
+async def test_a_local_result_is_withdrawn_and_the_review_closed(local) -> None:
+    key = (await call(local, "start_review", title="T", template="document_search",
+                      **WORKFLOW))["review"]["id"]
+    await call(local, "record_control", review_id=key, check_id="rollback", owner="Alice",
+               control="Kill switch")
+    await call(local, "record_test_result", review_id=key, check_id="rollback",
+               outcome="failed", evidence="run-7")
+    status = await call(local, "withdraw_test_result", review_id=key, check_id="rollback",
+                        reason="run-7 tested another workflow")
+    item = next(c for c in status["review"]["checks"] if c["id"] == "rollback")
+    assert item["outcome"] is None
+    [attempt] = item["attempts"]
+    assert (attempt["outcome"], attempt["withdrawal_reason"]) == (
+        "failed", "run-7 tested another workflow")
+    # the withdrawn failure no longer demands a new control before the test
+    await call(local, "record_test_result", review_id=key, check_id="rollback",
+               outcome="passed", evidence="run-8")
+    closed = await call(local, "close_review", review_id=key, reviewer="Dana",
+                        reason="The workflow was abandoned")
+    assert closed["state"] == "closed"
+    assert (await call(local, "list_reviews"))["reviews"] == []
+    listed = (await call(local, "list_reviews", include_closed=True))["reviews"]
+    assert [(summary["id"], summary["state"]) for summary in listed] == [(key, "closed")]
+    with pytest.raises(ToolError, match="closed without a decision"):
+        await call(local, "record_control", review_id=key, check_id="rollback", owner="Eve",
+                   control="Another control")
+    with pytest.raises(ToolError, match="nothing is left to ask"):
+        await call(local, "get_next_question", review_id=key)
+    revisited = await call(local, "revise_workflow", review_id=key, **WORKFLOW,
+                           revision_reason="The workflow is back on the roadmap")
+    assert revisited["state"] == "open" and revisited["review"]["previous_id"] == key
 
 
 async def test_a_stateless_review_travels_with_the_client(stateless) -> None:
@@ -239,21 +284,45 @@ async def test_a_stateless_review_travels_with_the_client(stateless) -> None:
     assert review["signature"]
     while True:
         review = json.loads(json.dumps(review))  # as a real client would send it back
-        step = await call(stateless, "next_question", review=review)
+        step = await call(stateless, "get_next_question", review=review)
         if step["done"]:
             break
         check = step["check"]["id"]
         review = (await call(stateless, "record_control", review=review, check_id=check,
                              owner="Alice", control="Lead approves"))["review"]
-        review = (await call(stateless, "record_test", review=review, check_id=check,
+        review = (await call(stateless, "record_test_result", review=review, check_id=check,
                              outcome="passed", evidence=f"run-{check}"))["review"]
     decided = await call(stateless, "record_decision", review=review, reviewer="Dana",
                          decision="approve", reason="Every check passed")
-    brief = (await call(stateless, "client_brief", review=decided["review"]))["markdown"]
+    brief = (await call(stateless, "export_brief", review=decided["review"]))["markdown"]
     assert decided["review"]["signature"][:16] in brief
     with pytest.raises(ToolError, match="frozen"):
         await call(stateless, "record_control", review=decided["review"], check_id="rollback",
                    owner="Eve", control="Changed")
+
+
+async def test_a_stateless_record_keeps_withdrawals_and_closure_signed(stateless) -> None:
+    review = (await call(stateless, "start_review", title="T", template="internal_operations",
+                         **WORKFLOW))["review"]
+    review = (await call(stateless, "record_control", review=review, check_id="rollback",
+                         owner="Alice", control="Kill switch"))["review"]
+    review = (await call(stateless, "record_test_result", review=review, check_id="rollback",
+                         outcome="passed", evidence="run-2"))["review"]
+    review = (await call(stateless, "withdraw_test_result", review=review, check_id="rollback",
+                         reason="run-2 used the wrong build"))["review"]
+    closed = await call(stateless, "close_review", review=json.loads(json.dumps(review)),
+                        reviewer="Dana", reason="Replaced by a new workflow")
+    assert closed["state"] == "closed"
+    read = await call(stateless, "get_review", review=closed["review"])
+    item = next(c for c in read["review"]["checks"] if c["id"] == "rollback")
+    assert item["outcome"] is None and item["attempts"][0]["withdrawn_at"]
+    brief = (await call(stateless, "export_brief", review=closed["review"]))["markdown"]
+    assert "- **Closed without a decision:** " in brief and "run-2 used the wrong build" in brief
+    reopened = json.loads(json.dumps(closed["review"]))
+    reopened["closed"] = None
+    with pytest.raises(ToolError, match="does not match its signature"):
+        await call(stateless, "record_control", review=reopened, check_id="rollback",
+                   owner="Eve", control="Another control")
 
 
 async def test_a_record_edited_outside_preflight_is_refused(stateless) -> None:
@@ -268,7 +337,7 @@ async def test_a_record_edited_outside_preflight_is_refused(stateless) -> None:
         await call(stateless, "record_decision", review=forged, reviewer="Dana",
                    decision="approve", reason="All passed")
     with pytest.raises(ToolError, match="does not match its signature"):
-        await call(stateless, "client_brief", review=forged)
+        await call(stateless, "export_brief", review=forged)
 
 
 @pytest.mark.parametrize(("env", "message"), [

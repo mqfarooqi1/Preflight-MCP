@@ -18,6 +18,7 @@ Outcome = Literal["passed", "failed", "inconclusive"]
 DecisionWord = Literal["approve", "approve with conditions", "hold"]
 Recommendation = Literal["blocked", "ready with conditions", "ready for review"]
 Stage = Literal["control", "test", "remediation", "retest"]
+State = Literal["open", "decided", "closed"]
 
 
 class _Record(BaseModel):
@@ -44,6 +45,10 @@ class TestAttempt(_Record):
     evidence: str
     control_version: int | None = Field(default=None, ge=0)
     recorded_at: str | None = None
+    withdrawn_at: str | None = Field(
+        default=None, description="When the result was withdrawn. A withdrawn result does not "
+                                  "count, but stays in the history.")
+    withdrawal_reason: str | None = None
 
 
 class Check(_Record):
@@ -69,6 +74,12 @@ class Decision(_Record):
     open_findings: list[str]
 
 
+class Closure(_Record):
+    reviewer: str
+    reason: str
+    closed_at: str
+
+
 class OmittedCustomCheck(_Record):
     id: str
     question: str
@@ -90,6 +101,8 @@ class ReviewRecord(_Record):
     workflow_diff: dict[str, WorkflowChange] | None = None
     revision_reason: str | None = None
     omitted_custom_checks: list[OmittedCustomCheck] = Field(default_factory=list)
+    closed: Closure | None = Field(
+        default=None, description="Set when the review was closed without a decision.")
     signature: str | None = Field(
         default=None,
         description="Stateless mode only: Preflight's signature over the rest of the record.")
@@ -106,6 +119,8 @@ class Progress(BaseModel):
 
 class ReviewStatus(BaseModel):
     review: ReviewRecord
+    state: State = Field(
+        description="open, decided (frozen by a decision) or closed (frozen without one).")
     recommendation: Recommendation
     open_findings: list[str] = Field(description="Checks that have not passed yet.")
     open_blockers: list[str] = Field(description="Blocker checks that have not passed yet.")
@@ -152,6 +167,7 @@ class ReviewSummary(BaseModel):
     created_at: str
     updated_at: str
     previous_id: str | None
+    state: State
     recommendation: Recommendation
     decision: DecisionWord | None
 

@@ -34,6 +34,23 @@ def test_any_edit_outside_preflight_is_refused(review: dict, tamper) -> None:
         signing.verify(signed, SECRET)
 
 
+@pytest.mark.parametrize("tamper", [
+    lambda r: r.update(closed=None),  # reopen a closed review
+    lambda r: r["checks"][0]["attempts"][0].update(withdrawn_at=None),  # restore a result
+])
+def test_reopening_a_review_or_restoring_a_withdrawn_result_is_refused(review: dict,
+                                                                       tamper) -> None:
+    first = review["checks"][0]["id"]
+    engine.record_control(review, first, "Alice", "Lead approves")
+    engine.record_test(review, first, "passed", "run-1")
+    engine.withdraw_result(review, first, "run-1 tested another workflow")
+    engine.close_review(review, "Dana", "The workflow was abandoned")
+    signed = signing.sign(review, SECRET)
+    tamper(signed)
+    with pytest.raises(SignatureError, match="does not match its signature"):
+        signing.verify(signed, SECRET)
+
+
 def test_a_missing_signature_or_another_key_is_refused(review: dict) -> None:
     with pytest.raises(SignatureError):
         signing.verify(review, SECRET)

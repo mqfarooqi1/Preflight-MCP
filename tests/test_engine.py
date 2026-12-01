@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 from typing import get_args
 
@@ -256,6 +257,74 @@ def test_local_records_without_new_fields_can_still_be_read(
     }
 
 
+def rollback(review: dict) -> dict:
+    return next(item for item in review["checks"] if item["id"] == "rollback")
+
+
+def test_a_withdrawn_result_reopens_its_check_and_stays_in_the_history(review: dict) -> None:
+    engine.record_control(review, "rollback", "Alice", "Kill switch")
+    engine.record_test(review, "rollback", "failed", "run-9")
+    engine.withdraw_result(review, "rollback", "run-9 tested another workflow")
+    item = rollback(review)
+    assert (item["outcome"], item["evidence"]) == (None, None)
+    [attempt] = item["attempts"]
+    assert attempt["outcome"] == "failed" and attempt["withdrawn_at"]
+    assert attempt["withdrawal_reason"] == "run-9 tested another workflow"
+    # A withdrawn result never counted: the next test is a first test of the same control.
+    others = [check["id"] for check in review["checks"] if check["id"] != "rollback"]
+    step = engine.next_question(review, others)
+    assert (step["stage"], step["check"]["id"]) == ("test", "rollback")
+    engine.record_test(review, "rollback", "passed", "run-10")
+    assert rollback(review)["outcome"] == "passed" and len(rollback(review)["attempts"]) == 2
+
+
+def test_a_refused_withdrawal_or_closure_changes_nothing(review: dict) -> None:
+    engine.record_control(review, "rollback", "Alice", "Kill switch")
+    engine.record_test(review, "rollback", "passed", "run-1")
+    before = copy.deepcopy(review)
+    with pytest.raises(ReviewError, match="reason must contain"):
+        engine.withdraw_result(review, "rollback", " ")
+    with pytest.raises(ReviewError, match="reason must contain"):
+        engine.close_review(review, "Dana", " ")
+    assert review == before
+
+
+def test_a_closed_review_is_frozen_and_can_be_revisited(review: dict) -> None:
+    engine.close_review(review, "Dana", "The workflow was abandoned")
+    assert engine.status(review)["state"] == "closed"
+    for refused in (
+        lambda: engine.record_control(review, "rollback", "Eve", "Another control"),
+        lambda: engine.add_check(review, "major", "Can it recur?", "Replay the ticket."),
+        lambda: engine.record_decision(review, "Eve", "hold", "Second thoughts"),
+        lambda: engine.close_review(review, "Eve", "Closing twice"),
+    ):
+        with pytest.raises(ReviewError, match="closed without a decision"):
+            refused()
+    with pytest.raises(ReviewError, match="nothing is left to ask"):
+        engine.next_question(review)
+    with pytest.raises(ReviewError, match="decided or closed"):
+        engine.revise(review, dict(WORKFLOW))
+    revisited = engine.revise(review, dict(WORKFLOW), "Back on the roadmap")
+    assert engine.state(revisited) == "open" and revisited["previous_id"] == review["id"]
+
+
+def test_a_decided_review_cannot_be_closed_withdrawn_or_questioned(review: dict) -> None:
+    engine.record_decision(review, "Dana", "hold", "Not yet")
+    assert engine.state(review) == "decided"
+    with pytest.raises(ReviewError, match="frozen"):
+        engine.close_review(review, "Dana", "Abandoned")
+    with pytest.raises(ReviewError, match="frozen"):
+        engine.withdraw_result(review, "rollback", "Filed against the wrong check")
+    with pytest.raises(ReviewError, match="nothing is left to ask"):
+        engine.next_question(review)
+
+
+def test_a_record_without_the_closure_field_reads_as_open(review: dict) -> None:
+    del review["closed"]  # as written by 0.2.0
+    assert engine.state(review) == "open"
+    assert ReviewStatus(**engine.status(review)).state == "open"
+
+
 def test_a_legacy_title_is_preserved_when_revising(review: dict, tmp_path: Path) -> None:
     review["title"] = "Line one\nLine two"
     store = LocalStore(tmp_path / "reviews.sqlite3")
@@ -275,7 +344,10 @@ def test_a_legacy_title_is_preserved_when_revising(review: dict, tmp_path: Path)
     (lambda r: engine.record_control(r, "rollback", "Al", "c" * 8001), "control must contain"),
     (lambda r: engine.record_control(r, "nope", "Al", "c"), "Its checks are: approval_boundary"),
     (lambda r: engine.record_test(r, "rollback", "maybe", "e"), "outcome must be"),
+    (lambda r: engine.withdraw_result(r, "rollback", "why"), "no current result"),
     (lambda r: engine.record_decision(r, "Dana", "ship it", "r"), "decision must be"),
+    (lambda r: engine.close_review(r, "", "why"), "reviewer must contain"),
+    (lambda r: engine.close_review(r, "Da\nna", "why"), "single line"),
 ])
 def test_bad_input_is_refused_with_a_usable_message(review: dict, call, message: str) -> None:
     with pytest.raises(ReviewError, match=message):

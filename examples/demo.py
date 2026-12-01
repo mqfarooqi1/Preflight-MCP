@@ -59,7 +59,7 @@ async def run(env: dict, stateless: bool) -> str:
         if stateless:
             ref = {"review": status["review"]}
         while True:
-            step = await call(session, "next_question", **ref)
+            step = await call(session, "get_next_question", **ref)
             if step["done"]:
                 break
             check = step["check"]["id"]
@@ -70,12 +70,13 @@ async def run(env: dict, stateless: bool) -> str:
             control_version = next(item["control_version"] for item in status["review"]["checks"]
                                    if item["id"] == check)
             if check == "approval_boundary":
-                status = await call(session, "record_test", **ref, check_id=check, outcome="failed",
+                status = await call(session, "record_test_result", **ref, check_id=check,
+                                    outcome="failed",
                                     evidence="REFUND-001 found an unapproved draft in the queue",
                                     expected_control_version=control_version)
                 if stateless:
                     ref = {"review": status["review"]}
-                followup = await call(session, "next_question", **ref)
+                followup = await call(session, "get_next_question", **ref)
                 assert followup["stage"] == "remediation"
                 status = await call(session, "record_control", **ref, check_id=check,
                                     owner="Demo support lead", control="Check approval at delivery")
@@ -88,8 +89,8 @@ async def run(env: dict, stateless: bool) -> str:
             evidence = "REFUND-002 passed" if check == "approval_boundary" else (
                 f"Synthetic test run {check}"
             )
-            status = await call(session, "record_test", **ref, check_id=check, outcome="passed",
-                                evidence=evidence,
+            status = await call(session, "record_test_result", **ref, check_id=check,
+                                outcome="passed", evidence=evidence,
                                 expected_control_version=control_version)
             if stateless:
                 ref = {"review": status["review"]}
@@ -98,7 +99,7 @@ async def run(env: dict, stateless: bool) -> str:
                             decision="approve", reason="Synthetic walkthrough complete")
         if stateless:
             ref = {"review": status["review"]}
-        return (await call(session, "client_brief", **ref))["markdown"]
+        return (await call(session, "export_brief", **ref))["markdown"]
 
 
 async def main() -> None:

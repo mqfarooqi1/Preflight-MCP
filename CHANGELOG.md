@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0
+
+- Tool names now start with a verb. `get_next_question`, `record_test_result`,
+  `get_review` and `export_brief` replace `next_question`, `record_test`,
+  `review_record` and `client_brief`. Each description says when to use the
+  tool rather than its neighbour, and the template, severity, outcome and
+  decision parameters are described. The prompts and skills use the new names.
+- `withdraw_test_result` takes back a result recorded in error, with a reason.
+  The check reopens, and the attempt stays in its history marked withdrawn, as
+  the brief shows.
+- `close_review` ends a review that will not reach a decision. A closed review
+  is frozen, leaves `list_reviews` unless `include_closed` is set, and can be
+  revisited with a revision reason.
+- Every status reports the review's state: open, decided or closed. Asking a
+  decided or closed review for its next question says so, instead of offering
+  a check that can no longer change.
+- `record_test_result` is no longer marked destructive, because earlier results
+  stay in the history.
+- `glama.json` names the maintainer for the Glama listing.
+
 ## 0.2.0
 
 - Added six portable agent skills covering review intake, scope, failure modes,

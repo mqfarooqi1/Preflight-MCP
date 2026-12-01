@@ -53,8 +53,8 @@ class LocalStore:
     def _load(db: sqlite3.Connection, review_id: str) -> dict:
         row = db.execute("SELECT body FROM reviews WHERE id = ?", (review_id,)).fetchone()
         if row is None:
-            raise ReviewError(f"Review {review_id!r} was not found. "
-                              "list_reviews shows the saved ones.")
+            raise ReviewError(f"Review {review_id!r} was not found. list_reviews shows the "
+                              "saved ones; include_closed adds the closed ones.")
         review = LocalStore._decode(row[0])
         if review["previous_id"] and "workflow_diff" not in review:
             parent = db.execute("SELECT body FROM reviews WHERE id = ?",
@@ -94,14 +94,18 @@ class LocalStore:
             yield review
             db.execute("UPDATE reviews SET body = ? WHERE id = ?", (json.dumps(review), review_id))
 
-    def summaries(self) -> list[dict]:
+    def summaries(self, include_closed: bool = False) -> list[dict]:
+        """Newest first. A review closed without a decision is left out unless
+        include_closed is set, so abandoned work does not crowd the list."""
         with self.transaction() as db:
             rows = db.execute("SELECT body FROM reviews ORDER BY rowid DESC").fetchall()
         reviews = [self._decode(row[0]) for row in rows]
         return [
             {"id": r["id"], "title": r["title"], "template": r["template"],
              "created_at": r["created_at"], "updated_at": r["updated_at"],
-             "previous_id": r["previous_id"], "recommendation": engine.recommendation(r),
+             "previous_id": r["previous_id"], "state": engine.state(r),
+             "recommendation": engine.recommendation(r),
              "decision": r["decision"]["decision"] if r["decision"] else None}
             for r in reviews
+            if include_closed or not r.get("closed")
         ]

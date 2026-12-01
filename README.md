@@ -24,7 +24,7 @@ and exports a brief you can hand to a client.
   failure on every review, plus checks for the kind of workflow it is.
 - **Evidence and retests.** Each test result needs a named owner and a control.
   The recommendation comes from the current results, and the brief retains
-  earlier attempts.
+  earlier attempts, including results withdrawn as recorded in error.
 - **A human decides.** The decision is recorded separately and freezes the
   review. The brief captures the findings that were open at sign-off.
 - **Linked revisions.** A changed workflow starts a review that shows the old
@@ -143,8 +143,8 @@ use the tools with the current signed record.
 1. **Start** with what triggers the workflow, the data it reads, the actions it
    can take, who approves them, and how it is stopped and undone. Pick from
    `customer_support`, `document_search` or `internal_operations`.
-2. **Answer the next question.** `next_question` returns one open check at a
-   time, blockers first. Name an owner and the control. Add a custom check if
+2. **Answer the next question.** `get_next_question` returns one open check at
+   a time, blockers first. Name an owner and the control. Add a custom check if
    the template misses a risk.
 3. **Test the control** in your test environment and record what happened,
    with a ticket, log or run reference. Update a failed control before retesting.
@@ -152,18 +152,23 @@ use the tools with the current signed record.
    results for a control that changed since the test. If evidence is pending,
    pass the check ID in `deferred_check_ids` to skip the question for this session
    while keeping the finding open. `blocked_by_deferral` means the remaining
-   checks were deferred.
+   checks were deferred. A result recorded in error, such as evidence from
+   another check, is withdrawn with `withdraw_test_result` and a reason; the
+   check reopens and the attempt stays in its history.
 4. **Decide.** Record a named reviewer's explicit decision and reason. `approve`
    requires every check to pass. With findings open, the reviewer can choose
    `approve with conditions` or `hold`, and the decision records the open
-   findings. Recording the decision freezes the review.
-5. **Hand over the brief.** `client_brief` exports the decision, the workflow
-   and every check with its evidence and test history, in Markdown.
+   findings. Recording the decision freezes the review. A review that will not
+   reach a decision, such as one for an abandoned workflow, is closed with
+   `close_review` instead; it leaves `list_reviews` unless `include_closed` is set.
+5. **Hand over the brief.** `export_brief` exports the decision, the workflow
+   and every check with its evidence and test history, in Markdown. `get_review`
+   returns the same review as structured data.
 6. **Start a linked revision.** Use `revise_workflow` when the workflow changes
    or provide a `revision_reason` to start a fresh evidence cycle after a recorded
-   decision on the same workflow. If a custom check no longer applies, give
-   the reason and pass its ID in `omit_custom_check_ids`. The original finding
-   stays in the earlier review.
+   decision or a closure on the same workflow. If a custom check no longer
+   applies, give the reason and pass its ID in `omit_custom_check_ids`. The
+   original finding stays in the earlier review.
 
 | Recommendation | When |
 |---|---|
@@ -178,20 +183,25 @@ The recommendation is advice. The decision belongs to the named reviewer.
 | Tool | What it does |
 |---|---|
 | `list_templates` | the templates and the checks each one asks |
-| `start_review` | start a review and return its checklist |
-| `next_question` | the next open check and what to ask about it |
+| `start_review` | start a review of a new workflow, with its checklist |
+| `get_next_question` | the next open check and the question to ask about it |
 | `add_review_check` | add a custom check to an open review |
 | `record_control` | name the owner and the control for a check |
-| `record_test` | record a test outcome and its evidence |
+| `record_test_result` | record a test outcome and its evidence |
+| `withdraw_test_result` | withdraw a result recorded in error; it stays in the history |
 | `record_decision` | store a named reviewer's decision and freeze the review |
+| `close_review` | close a review that will not reach a decision |
 | `revise_workflow` | start a linked review with a fresh evidence cycle |
-| `review_record` | the whole review with its recommendation |
-| `client_brief` | the review as a Markdown brief |
+| `get_review` | the whole review as data, with its state and recommendation |
+| `export_brief` | the review as a Markdown brief for people |
 | `list_reviews` | saved reviews, newest first (local mode) |
 
-Every tool returns typed structured output. The server supplies read-only
-annotations for clients that use them. An unknown check error lists the valid
-checks, and an early `approve` names the checks still open.
+Every tool returns typed structured output, and its description says when to
+use it rather than the tool next to it. The server supplies read-only
+annotations for clients that use them; only `record_control` is marked
+destructive, because it replaces a check's owner and control. An unknown check
+error lists the valid checks, and an early `approve` names the checks still
+open.
 
 ## Storage modes
 

@@ -103,6 +103,24 @@ def test_a_revision_brief_lists_differences_and_omitted_checks(review: dict) -> 
     assert headings(markdown).count("## Human decision") == 1
 
 
+def test_a_withdrawn_result_and_a_closure_render_as_plain_text(review: dict) -> None:
+    engine.record_control(review, "rollback", "Alice", "Kill switch")
+    engine.record_test(review, "rollback", "passed", HOSTILE)
+    engine.withdraw_result(review, "rollback", HOSTILE)
+    engine.close_review(review, "Dana", HOSTILE)
+    markdown = engine.brief(review)
+    found = headings(markdown)
+    top = [h for h in found if not h.startswith("### ")]
+    assert top[1:] == EXPECTED_HEADINGS[1:]
+    assert len(found) - len(top) == len(review["checks"])
+    for line in markdown.splitlines():
+        assert not line.lstrip().startswith(("<", ">", "|", "```", "---", "===", "1.")), line
+    assert "<script>" not in markdown and "\\[run-42\\]" in markdown
+    assert "- **Closed without a decision:** " in markdown and "- **Closed by:** Dana" in markdown
+    assert "- **Withdrawn test (passed, Alice):** refund sent without approval" in markdown
+    assert "  - **Withdrawn " in markdown
+
+
 def test_a_backslash_in_recorded_text_cannot_restore_a_link(review: dict) -> None:
     engine.record_control(review, "rollback", "Alice", r"\[label\](https://example.invalid/)")
     assert r"\\\[label\\\](https://example.invalid/)" in engine.brief(review)

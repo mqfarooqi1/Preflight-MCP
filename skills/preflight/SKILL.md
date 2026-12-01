@@ -9,9 +9,9 @@ Review one workflow version with the people who own its controls, tests, and rel
 
 ## Choose the next step
 
-For an existing local review, load `review_record(review_id)`. If the ID is missing, use `list_reviews()` and ask the user to identify the review when there is ambiguity. The local MCP prompts `launch_review(template)`, `continue_review(review_id)`, and `client_handoff(review_id)` are optional entry points.
+For an existing local review, load `get_review(review_id)`. If the ID is missing, use `list_reviews()`, with `include_closed` for a review closed without a decision, and ask the user to identify the review when there is ambiguity. The local MCP prompts `launch_review(template)`, `continue_review(review_id)`, and `client_handoff(review_id)` are optional entry points.
 
-For an existing stateless review, pass the latest unedited signed object as `review` to `review_record`. Use `review` in place of `review_id` in the tools below. After a tool changes the review, carry forward the signed `review` from its structured output. Keep the baseline and candidate records when creating a linked revision.
+For an existing stateless review, pass the latest unedited signed object as `review` to `get_review`. Use `review` in place of `review_id` in the tools below. After a tool changes the review, carry forward the signed `review` from its structured output. Keep the baseline and candidate records when creating a linked revision.
 
 | Starting point | Skill |
 | --- | --- |
