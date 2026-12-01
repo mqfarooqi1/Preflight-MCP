@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from preflight_mcp import __version__
+from preflight_mcp import __version__, signing
 from preflight_mcp.server import ConfigError, build_server
 
 from .conftest import KEY, WORKFLOW
@@ -34,14 +34,17 @@ async def call(server, name: str, **arguments) -> dict:
 
 async def test_local_tools_are_typed_and_annotated(local) -> None:
     tools = {tool.name: tool for tool in await local.list_tools()}
-    assert set(tools) == READ_ONLY_LOCAL | {"start_review", "record_control", "record_test",
-                                            "record_decision", "revise_workflow"}
+    assert set(tools) == READ_ONLY_LOCAL | {
+        "start_review", "record_control", "record_test", "record_decision", "revise_workflow",
+        "add_review_check",
+    }
     for name, tool in tools.items():
         assert tool.output_schema is not None, name
         assert tool.annotations.open_world_hint is False, name
         assert tool.annotations.read_only_hint is (name in READ_ONLY_LOCAL), name
     assert tools["record_test"].annotations.destructive_hint is True
     assert tools["start_review"].annotations.destructive_hint is False
+    assert tools["add_review_check"].annotations.destructive_hint is False
 
 
 async def test_stateless_tools_store_nothing(stateless) -> None:
@@ -49,6 +52,136 @@ async def test_stateless_tools_store_nothing(stateless) -> None:
     assert "list_reviews" not in tools  # nothing is stored, so nothing to list
     assert all(tool.annotations.read_only_hint for tool in tools.values())
     assert "review" in tools["record_test"].input_schema["properties"]
+
+
+async def test_local_prompts_render_review_guidance(local, stateless) -> None:
+    prompts = {prompt.name: prompt for prompt in await local.list_prompts()}
+    assert set(prompts) == {"launch_review", "continue_review", "client_handoff"}
+    assert not await stateless.list_prompts()
+    assert [(arg.name, arg.required) for arg in prompts["launch_review"].arguments] == [
+        ("template", False),
+    ]
+    for name in ("continue_review", "client_handoff"):
+        assert [(arg.name, arg.required) for arg in prompts[name].arguments] == [
+            ("review_id", True),
+        ]
+
+    launched = await local.get_prompt("launch_review")
+    assert "customer_support" in launched.messages[0].content.text
+    selected = await local.get_prompt("launch_review", {"template": "document_search"})
+    assert "document_search" in selected.messages[0].content.text
+
+    started = await call(local, "start_review", title="Private review",
+                         template="customer_support", **WORKFLOW)
+    key = started["review"]["id"]
+    resumed = await local.get_prompt("continue_review", {"review_id": key})
+    handoff = await local.get_prompt("client_handoff", {"review_id": key})
+    assert "next_question" in resumed.messages[0].content.text
+    assert "client_brief" in handoff.messages[0].content.text
+    for rendered in (resumed, handoff):
+        assert key in rendered.messages[0].content.text
+        assert "Private review" not in rendered.messages[0].content.text
+    with pytest.raises(ValueError):
+        await local.get_prompt("continue_review", {"review_id": key + "\nuntrusted input"})
+
+
+@pytest.mark.parametrize("mode", ["local", "stateless"])
+async def test_deferred_checks_stay_open_in_both_modes(mode, local, stateless) -> None:
+    server = local if mode == "local" else stateless
+    started = await call(server, "start_review", title="T", template="customer_support", **WORKFLOW)
+    review = started["review"]
+    ref = {"review_id": review["id"]} if mode == "local" else {"review": review}
+    first = await call(server, "next_question", **ref)
+    check_id = first["check"]["id"]
+    deferred = await call(server, "next_question", **ref, deferred_check_ids=[check_id])
+    assert deferred["check"]["id"] != check_id
+    assert not deferred["blocked_by_deferral"]
+    all_ids = [check["id"] for check in review["checks"]]
+    paused = await call(server, "next_question", **ref, deferred_check_ids=all_ids)
+    assert paused["blocked_by_deferral"] and not paused["done"]
+    assert paused["check"] is None and paused["deferred_check_ids"] == all_ids
+    assert await call(server, "next_question", **ref) == first
+    record = await call(server, "review_record", **ref)
+    assert record["recommendation"] == "blocked"
+    assert check_id in record["open_findings"]
+
+
+@pytest.mark.parametrize("mode", ["local", "stateless"])
+async def test_custom_checks_and_revisions_in_both_modes(mode, local, stateless) -> None:
+    server = local if mode == "local" else stateless
+
+    async def review_tool(name: str, review: dict, **arguments) -> dict:
+        ref = {"review_id": review["id"]} if mode == "local" else {"review": review}
+        return await call(server, name, **ref, **arguments)
+
+    started = await call(server, "start_review", title="T", template="customer_support", **WORKFLOW)
+    custom = await review_tool("add_review_check", started["review"], severity="blocker",
+                               question="What if the ticket changes midway?",
+                               scenario="Edit the ticket and verify a new approval is required.")
+    check = next(check for check in custom["review"]["checks"] if check["custom"])
+    assert check["severity"] == "blocker" and check["id"] in custom["open_blockers"]
+    baseline = custom["review"]
+    recorded = await review_tool("record_control", baseline, check_id=check["id"],
+                                 owner="Alice", control="Recheck version before delivery")
+    stored_check = next(item for item in recorded["review"]["checks"] if item["id"] == check["id"])
+    with pytest.raises(ToolError):
+        await review_tool("record_test", recorded["review"], check_id=check["id"],
+                          outcome="passed", evidence="stale run",
+                          expected_control_version=stored_check["control_version"] + 1)
+    tested = await review_tool("record_test", recorded["review"], check_id=check["id"],
+                               outcome="passed", evidence="current run",
+                               expected_control_version=stored_check["control_version"])
+    assert check["id"] not in tested["open_findings"]
+    revised = await review_tool("revise_workflow", tested["review"],
+                                **(WORKFLOW | {"actions": "Draft replies offline"}),
+                                revision_reason="Feature removed",
+                                omit_custom_check_ids=[check["id"]])
+    assert revised["review"]["previous_id"] == baseline["id"]
+    assert revised["review"]["revision_reason"] == "Feature removed"
+    assert all(item["id"] != check["id"] for item in revised["review"]["checks"])
+    assert (await review_tool("review_record", revised["review"]))["review"] == revised["review"]
+
+
+async def test_a_legacy_signed_record_can_be_read_and_updated(stateless) -> None:
+    # A v0.1.0 schema fixture signed with that release's signing code and KEY.
+    legacy = {
+        "id": "0ab947bc8d6243f598a5a2cedac15000",
+        "title": "Legacy launch",
+        "template": "customer_support",
+        "workflow": {
+            "trigger": "A support ticket arrives",
+            "data": "Synthetic refund policy",
+            "actions": "Draft a reply",
+            "approval": "A support lead approves each draft",
+            "recovery": "Disable the drafting rule",
+        },
+        "checks": [{
+            "id": "rollback",
+            "severity": "blocker",
+            "question": "Who can stop this workflow and reverse its effects?",
+            "scenario": "Run the stop and recovery procedure with a simulated failure.",
+            "owner": None,
+            "control": None,
+            "outcome": None,
+            "evidence": None,
+        }],
+        "created_at": "2026-09-01T10:00:00+00:00",
+        "updated_at": "2026-09-01T10:00:00+00:00",
+        "decision": None,
+        "previous_id": None,
+        "changes": [],
+        "signature": "734c73c3155d1deed22ceb3396bb5878e9dd51f6787354818baa9a08c7a14a01",
+    }
+
+    current = await call(stateless, "review_record", review=legacy)
+    assert current["review"] == legacy
+    brief = await call(stateless, "client_brief", review=legacy)
+    assert legacy["signature"][:16] in brief["markdown"]
+    updated = await call(stateless, "record_control", review=legacy, check_id="rollback",
+                         owner="Alice", control="Stop the workflow")
+    verified = signing.verify(updated["review"], KEY.encode())
+    [rollback] = verified["checks"]
+    assert rollback["owner"] == "Alice" and rollback["control_version"] == 1
 
 
 def test_the_server_reports_its_own_version(local) -> None:

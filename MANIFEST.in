@@ -1,0 +1,6 @@
+include CHANGELOG.md
+include server.json
+include examples/demo.py
+include examples/sample-client-brief.md
+recursive-include skills SKILL.md
+recursive-include tests *.py

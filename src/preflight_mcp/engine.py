@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import html
 import re
+from collections import Counter
 from datetime import UTC, datetime
 from uuid import uuid4
 
 FIELDS = ("trigger", "data", "actions", "approval", "recovery")
+SEVERITIES = ("blocker", "major")
 OUTCOMES = ("passed", "failed", "inconclusive")
 DECISIONS = ("approve", "approve with conditions", "hold")
 MAX_TEXT = 8000  # free text: workflow fields, controls, evidence, reasons
@@ -84,37 +86,67 @@ def template_checks(template: str) -> list[tuple[str, str, str, str]]:
     return checks
 
 
+def _new_check(check_id: str, severity: str, question: str, scenario: str,
+               *, custom: bool = False) -> dict:
+    return {
+        "id": check_id, "severity": severity, "question": question, "scenario": scenario,
+        "owner": None, "control": None, "outcome": None, "evidence": None,
+        "custom": custom, "control_version": 0, "attempts": [],
+    }
+
+
+def workflow_diff(before: dict, after: dict) -> dict:
+    return {field: {"before": before[field], "after": after[field]}
+            for field in FIELDS if before[field] != after[field]}
+
+
 def new_review(title: str, template: str, workflow: dict, parent: dict | None = None) -> dict:
     """A fresh review record. With a parent, it is a revision linked to it."""
     checks = template_checks(template)
     if set(workflow) != set(FIELDS):
         raise ReviewError("Describe the workflow with exactly: " + ", ".join(FIELDS) + ".")
     workflow = {field: text(workflow[field], field) for field in FIELDS}
-    changes = [field for field in FIELDS if parent and parent["workflow"][field] != workflow[field]]
+    diff = workflow_diff(parent["workflow"], workflow) if parent else None
     stamp = now()
     return {
         "id": uuid4().hex,
-        "title": text(title, "title", single_line=True),
+        "title": parent["title"] if parent else text(title, "title", single_line=True),
         "template": template,
         "workflow": workflow,
-        "checks": [
-            {"id": key, "severity": severity, "question": question, "scenario": scenario,
-             "owner": None, "control": None, "outcome": None, "evidence": None}
-            for key, severity, question, scenario in checks
-        ],
+        "checks": [_new_check(*check) for check in checks],
         "created_at": stamp,
         "updated_at": stamp,
         "decision": None,
         "previous_id": parent["id"] if parent else None,
-        "changes": changes,
+        "changes": list(diff or ()),
+        "workflow_diff": diff,
+        "revision_reason": None,
+        "omitted_custom_checks": [],
     }
 
 
-def revise(parent: dict, workflow: dict) -> dict:
-    """A linked review of a changed workflow. Every check starts again."""
+def revise(parent: dict, workflow: dict, revision_reason: str | None = None,
+           omit_custom_check_ids: list[str] | None = None) -> dict:
+    """A linked review of a changed workflow or a reasoned revisit of a decision."""
     review = new_review(parent["title"], parent["template"], workflow, parent)
-    if not review["changes"]:
-        raise ReviewError("Change at least one workflow field before starting a revision.")
+    reason = text(revision_reason, "revision reason") if revision_reason is not None else None
+    if not review["changes"] and not (parent["decision"] and reason):
+        raise ReviewError("Change at least one workflow field or give a reason to revisit a "
+                          "decided review.")
+    review["revision_reason"] = reason
+    custom = {item["id"]: item for item in parent["checks"] if item.get("custom")}
+    omitted = set(omit_custom_check_ids or ())
+    if omitted and (not reason or omitted.difference(custom)):
+        raise ReviewError("Omitting checks requires a revision reason and IDs of baseline "
+                          "custom checks.")
+    for check_id, item in custom.items():
+        if check_id in omitted:
+            review["omitted_custom_checks"].append({"id": check_id, "question": item["question"]})
+        else:
+            review["checks"].append(_new_check(
+                check_id, item["severity"], item["question"], item["scenario"], custom=True,
+            ))
+    review["checks"].sort(key=lambda item: item["severity"] != "blocker")
     return review
 
 
@@ -132,17 +164,45 @@ def _editable(review: dict) -> None:
                           "Use revise_workflow to review a changed workflow.")
 
 
+def add_check(review: dict, severity: str, question: str, scenario: str) -> dict:
+    """Add a workflow-specific finding to an undecided review."""
+    _editable(review)
+    if severity not in SEVERITIES:
+        raise ReviewError("severity must be blocker or major.")
+    item = _new_check(uuid4().hex, severity, text(question, "question"),
+                      text(scenario, "scenario"), custom=True)
+    review["checks"].append(item)
+    review["checks"].sort(key=lambda check: check["severity"] != "blocker")
+    review["updated_at"] = now()
+    return item
+
+
+def _attempts(item: dict) -> list[dict]:
+    attempts = item.setdefault("attempts", [])
+    # Older records only kept the latest result, without its test timestamp.
+    if not attempts and item["outcome"] is not None:
+        fields = ("owner", "control", "outcome", "evidence")
+        attempts.append({field: item[field] for field in fields})
+    return attempts
+
+
 def record_control(review: dict, check_id: str, owner: str, control: str) -> dict:
-    """Name an owner and a proposed control. A new control clears the old result."""
+    """Name an owner and a control. Clear its current result and retain prior attempts."""
     _editable(review)
     item = _check(review, check_id)
-    item.update(owner=text(owner, "owner", single_line=True), control=text(control, "control"),
-                outcome=None, evidence=None)
+    owner = text(owner, "owner", single_line=True)
+    control = text(control, "control")
+    if item["outcome"] == "failed" and control == item["control"]:
+        raise ReviewError("Describe the remediation before retesting a failed control.")
+    _attempts(item)
+    item.update(owner=owner, control=control, outcome=None, evidence=None,
+                control_version=item.get("control_version", 0) + 1)
     review["updated_at"] = now()
     return review
 
 
-def record_test(review: dict, check_id: str, outcome: str, evidence: str) -> dict:
+def record_test(review: dict, check_id: str, outcome: str, evidence: str,
+                expected_control_version: int | None = None) -> dict:
     """Record what a test of the control showed, with its evidence."""
     if outcome not in OUTCOMES:
         raise ReviewError("outcome must be passed, failed or inconclusive.")
@@ -150,8 +210,20 @@ def record_test(review: dict, check_id: str, outcome: str, evidence: str) -> dic
     item = _check(review, check_id)
     if item["control"] is None:
         raise ReviewError(f"Record an owner and a control for {check_id!r} before its test result.")
-    item.update(outcome=outcome, evidence=text(evidence, "evidence"))
-    review["updated_at"] = now()
+    control_version = item.get("control_version", 0)
+    if expected_control_version is not None and expected_control_version != control_version:
+        raise ReviewError("The control changed since this test was requested. Refresh the check "
+                          "before recording evidence.")
+    if item["outcome"] == "failed":
+        raise ReviewError("Record an updated control before retesting a failed control.")
+    evidence = text(evidence, "evidence")
+    stamp = now()
+    _attempts(item).append({
+        "owner": item["owner"], "control": item["control"], "outcome": outcome,
+        "evidence": evidence, "control_version": control_version, "recorded_at": stamp,
+    })
+    item.update(outcome=outcome, evidence=evidence, control_version=control_version)
+    review["updated_at"] = stamp
     return review
 
 
@@ -199,21 +271,39 @@ def record_decision(review: dict, reviewer: str, decision: str, reason: str) -> 
     return review
 
 
-def next_question(review: dict) -> dict | None:
+def next_question(review: dict, deferred_check_ids: list[str] | None = None) -> dict | None:
     """The next open check, blockers first, and what to ask about it."""
+    deferred = set(deferred_check_ids or ())
+    if deferred.difference(item["id"] for item in review["checks"]):
+        raise ReviewError("Deferred check IDs must belong to this review.")
     for item in review["checks"]:
-        if item["outcome"] == "passed":
+        if item["outcome"] == "passed" or item["id"] in deferred:
             continue
         if item["control"] is None:
             return {"check": item, "stage": "control", "question": item["question"]}
-        return {"check": item, "stage": "retest" if item["outcome"] else "test",
+        if item["outcome"] == "failed":
+            return {
+                "check": item, "stage": "remediation",
+                "question": "What will change in the control before you run this test again?",
+            }
+        retest = item["outcome"] is not None or item.get("attempts")
+        return {"check": item, "stage": "retest" if retest else "test",
                 "question": f"What did the test show? {item['scenario']}"}
     return None
 
 
 def status(review: dict) -> dict:
-    return {"review": review, "recommendation": recommendation(review),
-            "open_findings": open_findings(review)}
+    findings = open_findings(review)
+    outcomes = Counter(item["outcome"] for item in review["checks"])
+    return {
+        "review": review, "recommendation": recommendation(review),
+        "open_findings": findings, "open_blockers": open_blockers(review),
+        "progress": {
+            "total": len(review["checks"]), "open": len(findings), "passed": outcomes["passed"],
+            "failed": outcomes["failed"], "inconclusive": outcomes["inconclusive"],
+            "untested": outcomes[None],
+        },
+    }
 
 
 # --- the client brief ---------------------------------------------------------
@@ -229,7 +319,7 @@ _ORDERED = re.compile(r"\d+[.)]")
 
 def _inert(raw: str) -> str:
     line = html.escape(raw.strip(), quote=False)  # no HTML, no quote blocks
-    line = line.replace("[", "\\[").replace("]", "\\]")  # no links, no images
+    line = line.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
     ordered = _ORDERED.match(line)
     if ordered:  # "1." would start a numbered list
         cut = ordered.end() - 1
@@ -264,8 +354,25 @@ def brief(review: dict) -> str:
     if review.get("signature"):
         lines.append(f"- **Record signature:** {review['signature'][:16]}")
     if review["previous_id"]:
-        lines += ["", f"Revision of review {review['previous_id']}. Changed: "
-                      f"{', '.join(review['changes'])}. Every check needs fresh evidence."]
+        changes = ", ".join(review["changes"])
+        scope = f"Changed: {changes}." if changes else "Workflow scope is unchanged."
+        lines += ["", f"Revision of review {review['previous_id']}. {scope} "
+                      "Every check needs fresh evidence."]
+        if reason := review.get("revision_reason"):
+            lines += ["", f"- **Revision reason:** {block(reason)}"]
+        if diff := review.get("workflow_diff"):
+            lines += ["", "### Workflow changes", ""]
+            for field in FIELDS:
+                if field not in diff:
+                    continue
+                lines += [
+                    f"- **{field.capitalize()}**",
+                    f"  - **Before:** {block(diff[field]['before'], indent='    ')}",
+                    f"  - **After:** {block(diff[field]['after'], indent='    ')}",
+                ]
+        if omitted := review.get("omitted_custom_checks"):
+            lines += ["", "### Custom checks omitted in this revision", ""]
+            lines += [f"- {inline(item['question'])} ({item['id']})" for item in omitted]
     lines += ["", "## Human decision", ""]
     decision = review["decision"]
     if decision:
@@ -288,15 +395,24 @@ def brief(review: dict) -> str:
     lines += ["", "## Checks", ""]
     for item in review["checks"]:
         lines += [
-            f"### {item['severity'].capitalize()}: {item['question']}",
+            f"### {item['severity'].capitalize()}: {inline(item['question'])}",
             "",
             f"- **Owner:** {inline(item['owner']) if item['owner'] else 'Unassigned'}",
             f"- **Control:** {block(item['control']) if item['control'] else 'Open'}",
-            f"- **Test:** {item['scenario']}",
+            f"- **Test:** {block(item['scenario'])}",
             f"- **Result:** {item['outcome'] or 'Pending'}",
             f"- **Evidence:** {block(item['evidence']) if item['evidence'] else 'Pending'}",
-            "",
         ]
+        prior = item.get("attempts", [])
+        if item["outcome"] is not None:
+            prior = prior[:-1]
+        for attempt in prior:
+            lines += [
+                f"- **Earlier test ({attempt['outcome']}, {inline(attempt['owner'])}):** "
+                f"{block(attempt['evidence'])}",
+                f"  - **Control:** {block(attempt['control'], indent='    ')}",
+            ]
+        lines.append("")
     lines.append("Preflight records what reviewers report. It does not run the workflow or "
                  "verify evidence independently.")
     return "\n".join(lines) + "\n"

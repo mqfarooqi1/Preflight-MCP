@@ -42,10 +42,22 @@ async def run(env: dict, stateless: bool) -> str:
         init = await session.initialize()
         print(f"connected to {init.server_info.name} {init.server_info.version} "
               f"({'stateless' if stateless else 'local'} mode)")
+        if not stateless:
+            prompts = await session.list_prompts()
+            assert {prompt.name for prompt in prompts.prompts} == {
+                "launch_review", "continue_review", "client_handoff",
+            }
+            launched = await session.get_prompt("launch_review")
+            assert "customer_support" in launched.messages[0].content.text
         status = await call(session, "start_review", title="Synthetic refund replies",
                             template="customer_support", **WORKFLOW)
         review = status["review"]
         ref = {"review": review} if stateless else {"review_id": review["id"]}
+        status = await call(session, "add_review_check", **ref, severity="major",
+                            question="What if the ticket changes during review?",
+                            scenario="Edit a synthetic ticket and require a new approval.")
+        if stateless:
+            ref = {"review": status["review"]}
         while True:
             step = await call(session, "next_question", **ref)
             if step["done"]:
@@ -55,8 +67,30 @@ async def run(env: dict, stateless: bool) -> str:
                                 owner="Demo support lead", control=f"Synthetic control: {check}")
             if stateless:
                 ref = {"review": status["review"]}
+            control_version = next(item["control_version"] for item in status["review"]["checks"]
+                                   if item["id"] == check)
+            if check == "approval_boundary":
+                status = await call(session, "record_test", **ref, check_id=check, outcome="failed",
+                                    evidence="REFUND-001 found an unapproved draft in the queue",
+                                    expected_control_version=control_version)
+                if stateless:
+                    ref = {"review": status["review"]}
+                followup = await call(session, "next_question", **ref)
+                assert followup["stage"] == "remediation"
+                status = await call(session, "record_control", **ref, check_id=check,
+                                    owner="Demo support lead", control="Check approval at delivery")
+                if stateless:
+                    ref = {"review": status["review"]}
+                control_version = next(
+                    item["control_version"] for item in status["review"]["checks"]
+                    if item["id"] == check
+                )
+            evidence = "REFUND-002 passed" if check == "approval_boundary" else (
+                f"Synthetic test run {check}"
+            )
             status = await call(session, "record_test", **ref, check_id=check, outcome="passed",
-                                evidence=f"Synthetic test run {check}-1")
+                                evidence=evidence,
+                                expected_control_version=control_version)
             if stateless:
                 ref = {"review": status["review"]}
         print(f"  recommendation: {status['recommendation']}")
@@ -69,7 +103,8 @@ async def run(env: dict, stateless: bool) -> str:
 
 async def main() -> None:
     with tempfile.TemporaryDirectory() as folder:
-        await run({"PREFLIGHT_DB": str(Path(folder) / "demo.sqlite3")}, stateless=False)
+        await run({"PREFLIGHT_MODE": "local", "PREFLIGHT_DB": str(Path(folder) / "demo.sqlite3")},
+                  stateless=False)
     brief = await run({"PREFLIGHT_MODE": "stateless",
                        "PREFLIGHT_SIGNING_KEY": secrets.token_hex(32)}, stateless=True)
     print()

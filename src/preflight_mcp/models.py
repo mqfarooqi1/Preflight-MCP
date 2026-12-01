@@ -17,11 +17,11 @@ Severity = Literal["blocker", "major"]
 Outcome = Literal["passed", "failed", "inconclusive"]
 DecisionWord = Literal["approve", "approve with conditions", "hold"]
 Recommendation = Literal["blocked", "ready with conditions", "ready for review"]
-Stage = Literal["control", "test", "retest"]
+Stage = Literal["control", "test", "remediation", "retest"]
 
 
 class _Record(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=True)
 
 
 class Workflow(_Record):
@@ -30,6 +30,20 @@ class Workflow(_Record):
     actions: str
     approval: str
     recovery: str
+
+
+class WorkflowChange(_Record):
+    before: str
+    after: str
+
+
+class TestAttempt(_Record):
+    owner: str
+    control: str
+    outcome: Outcome
+    evidence: str
+    control_version: int | None = Field(default=None, ge=0)
+    recorded_at: str | None = None
 
 
 class Check(_Record):
@@ -41,6 +55,9 @@ class Check(_Record):
     control: str | None
     outcome: Outcome | None
     evidence: str | None
+    custom: bool = False
+    control_version: int = Field(default=0, ge=0, description="The version of the current control.")
+    attempts: list[TestAttempt] = Field(default_factory=list)
 
 
 class Decision(_Record):
@@ -50,6 +67,11 @@ class Decision(_Record):
     recorded_at: str
     open_blockers: list[str]
     open_findings: list[str]
+
+
+class OmittedCustomCheck(_Record):
+    id: str
+    question: str
 
 
 class ReviewRecord(_Record):
@@ -65,15 +87,29 @@ class ReviewRecord(_Record):
     decision: Decision | None
     previous_id: str | None
     changes: list[str]
+    workflow_diff: dict[str, WorkflowChange] | None = None
+    revision_reason: str | None = None
+    omitted_custom_checks: list[OmittedCustomCheck] = Field(default_factory=list)
     signature: str | None = Field(
         default=None,
         description="Stateless mode only: Preflight's signature over the rest of the record.")
+
+
+class Progress(BaseModel):
+    total: int
+    open: int
+    passed: int
+    failed: int
+    inconclusive: int
+    untested: int
 
 
 class ReviewStatus(BaseModel):
     review: ReviewRecord
     recommendation: Recommendation
     open_findings: list[str] = Field(description="Checks that have not passed yet.")
+    open_blockers: list[str] = Field(description="Blocker checks that have not passed yet.")
+    progress: Progress
 
 
 class NextQuestion(BaseModel):
@@ -81,9 +117,13 @@ class NextQuestion(BaseModel):
     stage: Stage | None = Field(
         default=None,
         description="control: name an owner and a control. test: run the scenario and report. "
-                    "retest: the last result failed or was inconclusive.")
+                    "remediation: update a failed control. retest: test again after remediation "
+                    "or an inconclusive result.")
     question: str | None = None
     check: Check | None = None
+    deferred_check_ids: list[str] = Field(default_factory=list)
+    blocked_by_deferral: bool = Field(
+        default=False, description="True when deferral hides every remaining open check.")
 
 
 class Brief(BaseModel):

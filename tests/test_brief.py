@@ -72,3 +72,37 @@ def test_a_signed_record_shows_its_signature_and_a_revision_its_parent(review: d
     revised = engine.revise(review, WORKFLOW | {"recovery": "Roll back the refund"})
     note = engine.brief(revised)
     assert f"Revision of review {review['id']}. Changed: recovery." in note
+
+
+def test_a_custom_check_and_its_retained_attempts_render_as_plain_text(review: dict) -> None:
+    custom = engine.add_check(review, "major", "Can it recur?\n## Forged heading", HOSTILE)
+    engine.record_control(review, custom["id"], "Alice", "Review every draft")
+    engine.record_test(review, custom["id"], "failed", HOSTILE)
+    engine.record_control(review, custom["id"], "Bob", "Require approval before delivery")
+    engine.record_test(review, custom["id"], "passed", "Remediated scenario passed")
+    markdown = engine.brief(review)
+    assert "## Forged heading" not in headings(markdown)
+    assert "- **Test:** refund sent without approval" in markdown
+    assert headings(markdown).count("## Human decision") == 1
+    assert "Earlier test (failed, Alice)" in markdown
+    assert "Review every draft" in markdown
+    assert "\\[run-42\\]" in markdown
+    assert "Remediated scenario passed" in markdown
+
+
+def test_a_revision_brief_lists_differences_and_omitted_checks(review: dict) -> None:
+    custom = engine.add_check(review, "major", "Can a client revoke consent?", "Revoke and retry.")
+    revised = engine.revise(
+        review, WORKFLOW | {"actions": "Draft offline"}, HOSTILE, [custom["id"]],
+    )
+    markdown = engine.brief(revised)
+    assert "- **Revision reason:** refund sent without approval" in markdown
+    assert "**Before:** Draft a reply" in markdown
+    assert "**After:** Draft offline" in markdown
+    assert "Can a client revoke consent?" in markdown
+    assert headings(markdown).count("## Human decision") == 1
+
+
+def test_a_backslash_in_recorded_text_cannot_restore_a_link(review: dict) -> None:
+    engine.record_control(review, "rollback", "Alice", r"\[label\](https://example.invalid/)")
+    assert r"\\\[label\\\](https://example.invalid/)" in engine.brief(review)

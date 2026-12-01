@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0
+
+- Added six portable agent skills covering review intake, scope, failure modes,
+  verification, client handoff, and revision comparison.
+- Added `launch_review`, `continue_review`, and `client_handoff` prompts for
+  local reviews. Stateless clients continue through tools using signed records.
+- Added custom launch checks and per-session question deferral in both modes.
+- Linked results to control versions and kept failed attempts in the review
+  history after passing retests. An optional version check rejects stale results.
+- Added field differences, reasoned follow-up reviews after a recorded decision,
+  and recorded omissions for custom checks that no longer apply.
+- Added a sample client brief and expanded the stdio demo to cover remediation,
+  retesting, and revision history.
+
 ## 0.1.0
 
 The first release.

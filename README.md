@@ -10,43 +10,42 @@
 **Launch-readiness reviews for AI agents and automations, as an MCP server.**
 
 Before a workflow that drafts customer replies, searches internal documents or
-moves data goes live, someone should ask: who approves its riskiest action, who
-can stop it, and what happens when it gets an input it was never meant to see?
+moves data goes live, ask who approves its riskiest action, who can stop it,
+and what happens when it receives an unexpected input.
 Preflight asks those questions one at a time, blockers first, records the
 evidence for each answer, keeps the human sign-off separate from the checks,
 and exports a brief you can hand to a client.
 
 - **Blocker-first checklist.** Approval boundary, rollback, scope and silent
   failure on every review, plus checks for the kind of workflow it is.
-- **Evidence, not opinion.** A test result needs a named owner and a control
-  first, and the recommendation comes from the results alone.
+- **Evidence and retests.** Each test result needs a named owner and a control.
+  The recommendation comes from the current results, and the brief retains
+  earlier attempts.
 - **A human decides.** The decision is recorded separately and freezes the
-  review. A plain *approve* needs every check passed; anything still open has
-  to be approved with conditions or held, and the brief says what was open.
-- **Revisions keep history.** A changed workflow starts a linked review that
-  lists what changed and asks for fresh evidence.
-- **A brief that cannot be forged.** Text a reviewer records is rendered as
-  plain text, so a pasted line cannot add a section or a disguised link to the
-  client's copy.
-- **Runs locally, or stores nothing.** Reviews live in SQLite on your machine,
-  or, for hosting, travel with the client as signed records.
+  review. The brief captures the findings that were open at sign-off.
+- **Linked revisions.** A changed workflow starts a review that shows the old
+  and new values and asks for fresh evidence.
+- **Plain-text evidence in the brief.** Preflight escapes recorded text before
+  inserting it into Markdown, so pasted evidence cannot add sections or links.
+- **Two storage modes.** Local mode stores reviews in SQLite. In stateless mode,
+  the client carries signed review records between calls.
 
 ## Quick start
 
-Python 3.11 to 3.15. Run it with [uv](https://docs.astral.sh/uv/), no install
-step needed:
+Preflight supports Python 3.11 to 3.15. Check the package version
+with [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uvx preflight-review-mcp --version
 ```
 
-Add it to Claude Code:
+Add it to Claude Code with this command.
 
 ```sh
 claude mcp add preflight -- uvx preflight-review-mcp
 ```
 
-Or to Claude Desktop, in `claude_desktop_config.json`:
+For Claude Desktop, add the server to `claude_desktop_config.json`.
 
 ```json
 {
@@ -56,44 +55,115 @@ Or to Claude Desktop, in `claude_desktop_config.json`:
 }
 ```
 
-Without uv: `pip install preflight-review-mcp`, then use the command
-`preflight-review-mcp`. From source: `pip install
-git+https://github.com/mqfarooqi1/Preflight-MCP`. If the client cannot find the
-command, give it the full path of the executable, or the Python it was installed
-into with the arguments `-m preflight_mcp`.
+To use pip, run `python -m pip install preflight-review-mcp`, then configure
+your stdio-capable client to run `preflight-review-mcp`. To install directly from
+GitHub, use `python -m pip install git+https://github.com/mqfarooqi1/Preflight-MCP`.
+If the client cannot find the command, use the full path of the executable or
+of the Python you installed it into with the arguments `-m preflight_mcp`.
 
-Then try:
+Try this request in your MCP client.
 
 > Start a customer-support launch review for a workflow that drafts refund
 > replies from our support policy. An agent reviews each draft. Our support lead
 > can disable the workflow. Ask one question at a time. Use synthetic evidence
 > for this demo and label it as such.
 
-To watch a whole review run through a real MCP client, in both storage modes:
+## Try the demo
+
+From the repository root, install Preflight and run the synthetic refund review
+through a real stdio MCP session in both storage modes.
 
 ```sh
+python -m pip install .
 python examples/demo.py
 ```
+
+The demo records an approval failure, updates the control, records a passing
+retest, and links a follow-up review. It uses a temporary database for local
+mode. [Read the sample client brief](examples/sample-client-brief.md) or
+[see what changed in 0.2.0](CHANGELOG.md).
+
+## Use Preflight in Codex
+
+In a trusted project, add this to `.codex/config.toml` and replace the example
+paths. The database setting is optional. See the
+[Codex MCP configuration guide](https://developers.openai.com/codex/mcp).
+
+```toml
+[mcp_servers.preflight]
+command = "/absolute/path/to/python"
+args = ["-m", "preflight_mcp"]
+
+[mcp_servers.preflight.env]
+PREFLIGHT_DB = "/absolute/path/to/client-reviews.sqlite3"
+```
+
+For a virtual environment named `.venv`, the Python executable is
+`.venv/bin/python` on macOS and Linux and `.venv/Scripts/python.exe` on Windows.
+TOML accepts forward slashes in Windows paths or backslashes in single quotes.
+
+## Start from a skill
+
+Copy the six folders in [`skills/`](skills/) into `.agents/skills/` in the
+project you want to review. Keep each folder with its `SKILL.md`. Open the
+project in Codex and invoke `$preflight` to start, resume, or compare a review.
+In another Agent Skills client, import the folders according to its skill setup.
+[Codex skills guide](https://developers.openai.com/codex/skills)
+
+| Skill | Use it to |
+| --- | --- |
+| [`preflight`](skills/preflight/SKILL.md) | Choose where to begin or pick up an existing review. |
+| [`preflight-scope`](skills/preflight-scope/SKILL.md) | Define the workflow and pick a template. |
+| [`preflight-challenge`](skills/preflight-challenge/SKILL.md) | Identify risks and define checks. |
+| [`preflight-verify`](skills/preflight-verify/SKILL.md) | Record observed outcomes and follow up on failed or inconclusive checks. |
+| [`preflight-handoff`](skills/preflight-handoff/SKILL.md) | Export a brief and capture an explicit human decision. |
+| [`preflight-compare`](skills/preflight-compare/SKILL.md) | Review what changed and identify the evidence the revision needs. |
+
+The skills also guide an unsaved draft in the conversation when the MCP server
+is unavailable.
+
+## Start from an MCP prompt
+
+In local mode, clients that expose MCP prompts can use any of these entry points.
+You can also call the tools from a plain-language request. In stateless mode,
+use the tools with the current signed record.
+
+| Prompt | Arguments | Use it to |
+| --- | --- | --- |
+| `launch_review` | `template` (default `customer_support`) | Start scoping a workflow. |
+| `continue_review` | `review_id` | Resume the next open check from saved state. |
+| `client_handoff` | `review_id` | Draft a private brief with findings and any recorded decision. |
 
 ## How a review runs
 
 1. **Start** with what triggers the workflow, the data it reads, the actions it
-   can take, who approves them, and how it is stopped and undone. Pick a
-   template: `customer_support`, `document_search` or `internal_operations`.
+   can take, who approves them, and how it is stopped and undone. Pick from
+   `customer_support`, `document_search` or `internal_operations`.
 2. **Answer the next question.** `next_question` returns one open check at a
-   time, blockers first. Name an owner and the control.
+   time, blockers first. Name an owner and the control. Add a custom check if
+   the template misses a risk.
 3. **Test the control** in your test environment and record what happened,
-   with a ticket, log or run reference. Failed or inconclusive checks come back
-   for a retest.
-4. **Decide.** A named reviewer records approve, approve with conditions, or
-   hold. The review freezes.
+   with a ticket, log or run reference. Update a failed control before retesting.
+   Pass the tested `control_version` as `expected_control_version` to reject
+   results for a control that changed since the test. If evidence is pending,
+   pass the check ID in `deferred_check_ids` to skip the question for this session
+   while keeping the finding open. `blocked_by_deferral` means the remaining
+   checks were deferred.
+4. **Decide.** Record a named reviewer's explicit decision and reason. `approve`
+   requires every check to pass. With findings open, the reviewer can choose
+   `approve with conditions` or `hold`, and the decision records the open
+   findings. Recording the decision freezes the review.
 5. **Hand over the brief.** `client_brief` exports the decision, the workflow
-   and every check with its evidence, in Markdown.
-6. **When the workflow changes,** `revise_workflow` starts a linked review.
+   and every check with its evidence and test history, in Markdown.
+6. **Start a linked revision.** Use `revise_workflow` when the workflow changes
+   or provide a `revision_reason` to start a fresh evidence cycle after a recorded
+   decision on the same workflow. If a custom check no longer applies, give
+   the reason and pass its ID in `omit_custom_check_ids`. The original finding
+   stays in the earlier review.
 
 | Recommendation | When |
 |---|---|
-| **blocked** | a blocker check has not passed |
+| **blocked** | a blocker check is open |
 | **ready with conditions** | every blocker passed, other checks are open |
 | **ready for review** | every check passed |
 
@@ -106,49 +176,49 @@ The recommendation is advice. The decision belongs to the named reviewer.
 | `list_templates` | the templates and the checks each one asks |
 | `start_review` | start a review and return its checklist |
 | `next_question` | the next open check and what to ask about it |
+| `add_review_check` | add a custom check to an open review |
 | `record_control` | name the owner and the control for a check |
 | `record_test` | record a test outcome and its evidence |
 | `record_decision` | store a named reviewer's decision and freeze the review |
-| `revise_workflow` | start a linked review of a changed workflow |
+| `revise_workflow` | start a linked review with a fresh evidence cycle |
 | `review_record` | the whole review with its recommendation |
 | `client_brief` | the review as a Markdown brief |
 | `list_reviews` | saved reviews, newest first (local mode) |
 
-Every tool returns typed structured output, and the read-only ones are marked
-as such, so a client does not have to ask before calling them. Mistakes come
-back as plain explanations: an unknown check lists the real ones, and an early
-*approve* names the checks still open.
+Every tool returns typed structured output. The server supplies read-only
+annotations for clients that use them. An unknown check error lists the valid
+checks, and an early `approve` names the checks still open.
 
 ## Storage modes
 
 **Local (default).** Reviews are kept in SQLite at
 `~/.preflight-review/reviews.sqlite3`. Set `PREFLIGHT_DB` to an absolute path to
-keep a separate file per client. Tools refer to reviews by `review_id`.
+keep a separate file per client. Reuse that database when resuming a review.
+Tools refer to reviews by `review_id`.
 
 **Stateless, for hosting.** Start the server as
 `preflight-review-mcp --mode stateless` (or set `PREFLIGHT_MODE=stateless`), and
 set `PREFLIGHT_SIGNING_KEY` to a secret of at least 32 characters, the same for
-every copy of the server:
+every copy of the server. Generate a signing key with this command.
 
 ```sh
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Preflight then stores nothing. Each tool takes the current review record and
-returns the updated one, signed with HMAC-SHA256. A record edited anywhere but
-in Preflight's own tools, such as an outcome flipped to passed or a decision
-deleted to unfreeze it, no longer matches its signature and is refused. This is
-the mode for platforms whose copies keep no disk between runs. A complete
-review is about 3 KB. The signature cannot stop a client from going back to an
-older record it was given earlier, so the brief prints the record's signature
-and its last-updated time.
+In stateless mode, tools that load a review take the full signed object in the
+`review` argument. After a tool changes a review, keep the new `review` from its
+structured output and pass it back exactly as returned, signature included.
+Keep both records when creating a linked revision so you can compare them later.
+Preflight verifies the HMAC-SHA256 signature and rejects edited records. The
+client can still load any older signed version it holds. The brief prints the
+record's signature and last-updated time.
 
-## What Preflight does not do
+## Reviewer responsibilities
 
-It does not run your workflow, call external systems, or check evidence
-against them: it records what reviewers report. It does not authenticate
-reviewers; the reviewer's name is whatever the caller supplies. Store
-references and observations in it, not customer records or secrets.
+Your team runs the workflow tests, verifies the evidence, confirms the
+reviewer's identity, and controls deployment. Preflight records the reported
+observations, references and decision. Keep customer records and secrets in
+their source systems.
 
 ## Development
 

@@ -3,7 +3,7 @@
   "name": "io.github.mqfarooqi1/preflight-review",
   "title": "Preflight Review",
   "description": "Launch-readiness reviews for AI workflows: blocker-first checks, evidence, sign-off, client brief",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "repository": {
     "url": "https://github.com/mqfarooqi1/Preflight-MCP",
     "source": "github"
@@ -12,7 +12,7 @@
     {
       "registryType": "pypi",
       "identifier": "preflight-review-mcp",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
