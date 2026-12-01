@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "preflight-review-mcp"
+version = "0.1.0"
+description = "Evidence-based pre-launch reviews for AI automations"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["mcp>=1.10,<2"]
+
+[project.scripts]
+preflight-review-mcp = "preflight_mcp.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
