@@ -1,7 +1,7 @@
 # Upgrade from Preflight 0.2.0 to 0.3.0
 
-`0.2.0` is the published PyPI release. `0.3.0` is in draft on `main`. Keep the
-published release pinned in clients that still use the old tool names.
+`0.3.0` renames four tools. Keep `0.2.0` pinned in clients that still use
+the earlier names until you update their code, prompts, or skills.
 
 ```sh
 uvx preflight-review-mcp==0.2.0 --version

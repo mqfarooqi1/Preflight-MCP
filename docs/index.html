@@ -146,7 +146,7 @@
           <div class="install-links">
             <a class="text-link" href="https://pypi.org/project/preflight-review-mcp/">PyPI package</a>
             <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP#quick-start">Client setup and pip</a>
-            <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/blob/main/MIGRATING.md">0.3.0 migration guide</a>
+            <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.3.0/MIGRATING.md">0.3.0 migration guide</a>
           </div>
         </div>
         <div class="install-steps">
@@ -155,9 +155,9 @@
               <h3>Check the release</h3>
               <button type="button" data-copy-target="version-command" aria-label="Copy version command" hidden><span>Copy</span></button>
             </div>
-            <pre><code id="version-command">uvx "preflight-review-mcp==0.2.0" --version</code></pre>
+            <pre><code id="version-command">uvx "preflight-review-mcp==0.3.0" --version</code></pre>
           </div>
-          <p class="install-note">The command should print <code>preflight-review-mcp 0.2.0</code>.</p>
+          <p class="install-note">The command should print <code>preflight-review-mcp 0.3.0</code>.</p>
 
           <div class="client-picker" hidden>
             <label for="mcp-client">Choose your client</label>
@@ -176,7 +176,7 @@
               </div>
               <pre><code id="codex-config">[mcp_servers.preflight]
 command = "uvx"
-args = ["preflight-review-mcp==0.2.0"]</code></pre>
+args = ["preflight-review-mcp==0.3.0"]</code></pre>
             </div>
             <p>Add this to <code>.codex/config.toml</code> in a trusted project. If the Preflight entry already exists, update it in place.</p>
             <p>Start a new Codex session in that project. In the Codex CLI, run <code>/mcp</code> and look for <code>preflight</code> and its tools.</p>
@@ -188,7 +188,7 @@ args = ["preflight-review-mcp==0.2.0"]</code></pre>
                 <h3>Claude Code setup command</h3>
                 <button type="button" data-copy-target="claude-code-command" aria-label="Copy Claude Code setup command" hidden><span>Copy</span></button>
               </div>
-              <pre><code id="claude-code-command">claude mcp add --transport stdio --scope local preflight -- uvx "preflight-review-mcp==0.2.0"</code></pre>
+              <pre><code id="claude-code-command">claude mcp add --transport stdio --scope local preflight -- uvx "preflight-review-mcp==0.3.0"</code></pre>
             </div>
             <p>Run this in your project directory. Then run <code>claude mcp list</code> there and confirm that <code>preflight</code> reports <strong>Connected</strong>.</p>
           </div>
@@ -203,7 +203,7 @@ args = ["preflight-review-mcp==0.2.0"]</code></pre>
   "mcpServers": {
     "preflight": {
       "command": "uvx",
-      "args": ["preflight-review-mcp==0.2.0"]
+      "args": ["preflight-review-mcp==0.3.0"]
     }
   }
 }</code></pre>
@@ -229,11 +229,11 @@ Ask me the first open check. Label the demo evidence as synthetic and wait for m
         <div class="setup-details">
           <div>
             <h3>Skills and prompts</h3>
-            <p>Use the <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/tree/v0.2.0/skills">0.2.0 Agent Skills</a> or start a review from an <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.2.0/README.md#start-from-an-mcp-prompt">MCP prompt</a> in a client that exposes prompts in local mode.</p>
+            <p>Use the <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/tree/v0.3.0/skills">0.3.0 Agent Skills</a> or start a review from an <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.3.0/README.md#start-from-an-mcp-prompt">MCP prompt</a> in a client that exposes prompts in local mode.</p>
           </div>
           <div>
             <h3>Local or stateless storage</h3>
-            <p>Local mode saves reviews to SQLite. In <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.2.0/README.md#storage-modes">stateless mode</a>, the client carries signed review records between calls.</p>
+            <p>Local mode saves reviews to SQLite. In <a class="text-link" href="https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.3.0/README.md#storage-modes">stateless mode</a>, the client carries signed review records between calls.</p>
           </div>
         </div>
       </div>
@@ -254,7 +254,7 @@ Ask me the first open check. Label the demo evidence as synthetic and wait for m
     <div class="wrap footer-inner">
       <span>Preflight MCP</span>
       <nav aria-label="Project links">
-        <a href="https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.2.0/CHANGELOG.md#020">v0.2.0</a>
+        <a href="https://github.com/mqfarooqi1/Preflight-MCP/blob/v0.3.0/CHANGELOG.md#030">v0.3.0</a>
         <a href="https://github.com/mqfarooqi1/Preflight-MCP/blob/main/LICENSE">MIT license</a>
         <a href="https://github.com/mqfarooqi1/Preflight-MCP">GitHub</a>
       </nav>
