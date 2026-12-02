@@ -259,3 +259,5 @@ CI runs the tests and the demo on Linux, Windows and macOS with Python 3.11 to
 ## Licence
 
 MIT
+
+Created and maintained by [Muhammad Q Farooqi](https://github.com/mqfarooqi1).

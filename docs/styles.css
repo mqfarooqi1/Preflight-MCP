@@ -601,6 +601,15 @@ code { font-family: var(--mono); }
 
 .footer nav { flex-wrap: wrap; }
 
+.footer-credit {
+  margin-block: 0;
+  padding-bottom: 1.25rem;
+  color: var(--light-muted);
+  font-size: .9rem;
+}
+
+.footer-credit a { color: var(--light); }
+
 @media (max-width: 50rem) {
   .hero-inner, .section-grid, .setup-details { grid-template-columns: minmax(0, 1fr); }
 
