@@ -1,40 +1,40 @@
-name: Pilot enquiry
-description: Discuss a Preflight launch-readiness pilot for one AI workflow.
+name: Paid MCP pilot or setup enquiry
+description: Request a quote for Preflight Review, DataPilot MCP, or Agentic RAG MCP.
 title: "[Pilot] "
 body:
   - type: markdown
     attributes:
       value: |
-        This issue will be public. Use a synthetic or high-level workflow summary.
-        Keep client names, customer data, credentials, and internal logs out of the issue.
+        Request a quote for a paid pilot or setup session. We agree on scope and price before any payment.
+        This issue will be public. Use a synthetic example or a high-level summary.
+        Keep client names, contact details, customer data, private documents, credentials, and internal logs out of the issue.
   - type: dropdown
-    id: workflow-type
+    id: service
     attributes:
-      label: Workflow type
+      label: Which MCP would you like help with?
       options:
-        - Customer support
-        - Document search
-        - Internal operations
-        - Other
+        - Preflight Review — launch-readiness review for one AI workflow
+        - DataPilot MCP — read-only setup for one SQLite or PostgreSQL database
+        - Agentic RAG MCP — local search setup for one document folder
     validations:
       required: true
   - type: textarea
     id: launch-scope
     attributes:
-      label: What are you preparing to launch?
-      description: Describe one workflow, the outcome it produces, and any action it can take.
-      placeholder: A workflow drafts refund replies from a policy document. A person approves delivery.
+      label: What would you like to set up or review?
+      description: Describe one workflow, database, or document collection using public or synthetic details.
+      placeholder: A support workflow drafts refund replies from a policy document. A person approves delivery.
     validations:
       required: true
   - type: input
     id: launch-window
     attributes:
-      label: Target launch window
+      label: Target timeframe
       placeholder: Next month
   - type: textarea
     id: review-outcome
     attributes:
-      label: What do you want the review to establish?
-      placeholder: Verify that an unapproved draft cannot be delivered and capture the evidence for handoff.
+      label: What would make the pilot or setup useful?
+      placeholder: For example, verify an approval step, run a read-only query, or check that a search result cites its source.
     validations:
       required: true

@@ -25,6 +25,8 @@ Preflight asks those questions one at a time, blockers first, records the
 evidence for each answer, keeps the human sign-off separate from the checks,
 and exports a brief you can hand to a client.
 
+For help reviewing one workflow before launch, [request a quote for a paid pilot](https://github.com/mqfarooqi1/Preflight-MCP/issues/new?template=pilot.yml).
+
 - **Blocker-first checklist.** Approval boundary, rollback, scope and silent
   failure on every review, plus checks for the kind of workflow it is.
 - **Evidence and retests.** Each test result needs a named owner and a control.
